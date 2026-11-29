@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# claude -p をプラン枠でなく Console の API クレジットで動かす。
+# cmux の claude wrapper は ANTHROPIC_API_KEY を消すので、PRESERVE 指定が無いと OAuth（プラン枠）に落ちる。
+set -euo pipefail
+key=$(security find-generic-password -s anthropic-eval -w)
+export CMUX_PRESERVE_CLAUDE_AUTH_SELECTION_ENV=1
+export CMUX_PRESERVE_CLAUDE_AUTH_SELECTION_ENV_KEYS=ANTHROPIC_API_KEY
+export ANTHROPIC_API_KEY="$key"
+exec claude "$@"

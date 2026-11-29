@@ -1,0 +1,148 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { matchGit, matchPush, problemOf } = require('../lib/git-cmd');
+
+const blocked = (c, verbs = 'push') => {
+  const m = matchGit(c, verbs);
+  return m !== null && problemOf(m) !== null;
+};
+
+test('許す形（git [-C 絶対パス] push|commit ...、rtk 前置き）は通る', () => {
+  for (const c of [
+    'git push',
+    'git push origin main',
+    'git push -u origin feat/x',
+    'rtk git push',
+    '  git push --force-with-lease',
+    'git -C /x push',
+    'git -C /x/y-z_1.2 push origin main',
+  ]) {
+    const m = matchPush(c);
+    assert.ok(m, c);
+    assert.equal(problemOf(m), null, c);
+  }
+  assert.equal(problemOf(matchGit('git commit -m "fix: x (y) \'z\'"', 'commit|push')), null);
+  assert.equal(problemOf(matchGit('git -C /x commit -m "msg"', 'commit|push')), null);
+  assert.equal(problemOf(matchGit('rtk git commit --amend --no-edit', 'commit|push')), null);
+});
+
+test('-C の絶対パスと動詞を返す', () => {
+  const m = matchPush('git -C /x/y push origin main');
+  assert.equal(m[3], '/x/y');
+  assert.equal(m[4], 'push');
+  assert.equal(matchPush('git push')[3], undefined);
+  assert.equal(matchGit('git commit -m x', 'commit|push')[4], 'commit');
+});
+
+test('これまでに挙がった止める形は、すべて止まる', () => {
+  const forms = [
+    `bash -c 'git push'`,
+    `sh -c "git push"`,
+    `eval "git push"`,
+    `env X=1 sh -c 'git push'`,
+    `xargs sh -c 'git push'`,
+    `echo ok; echo "$(git push)"`,
+    'echo "`git push`"',
+    `sbx -w d 'git push'`,
+    'cd x && git push',
+    'grep -nE \'release|git push|tag -a\' x.md',
+    'echo "a; git push"',
+    'git -c user.name="a b" push',
+    'git --git-dir=/x push',
+    'env git push',
+    'command git push',
+    '/usr/bin/git push',
+    'FOO=1 git push',
+    'env X=y Z=w /opt/homebrew/bin/git -C d push',
+    'sudo git push',
+    'time git push',
+    'exec git push',
+    'xargs git push',
+    'nohup git push',
+    '{ git push; }',
+    '! git push',
+    'env -i git push',
+    'env -u X git push',
+    '\\git push',
+    "git -c 'a|b&c' push",
+    'sudo -u root env -i FOO=1 /usr/bin/git push',
+    'git status && git push',
+    'git -C a status && git -C b push',
+    'pushd a; cd b; git push',
+    'cd B && git push',
+    '(cd B && git push)',
+    'pushd B; git push',
+    'git -c a=b -C /B push',
+    'git --no-pager -c a=b -C /x push',
+    'env -C /z git push',
+    'git -C a push',
+    'git -C "/x" push',
+    'git -C "a"b push',
+    'git -C a"b" push',
+    "git -C '/x'/y push",
+    'env --chdir=/z git push',
+    'env --chdir /z git push',
+    'GIT_DIR=/x git push',
+    'export GIT_WORK_TREE=/x; git push',
+    'git --work-tree /x push',
+    'env GIT_DIR=/x git push',
+    'env GIT_COMMON_DIR=/x git push',
+    '"GIT_DIR=x" git push',
+    '`GIT_DIR=x` git push',
+    "bash -c 'GIT_WORK_TREE=/x git push'",
+    'git push; ls',
+    'git push && ls',
+    'git push | cat',
+    'git push $(echo x)',
+    'git push `x`',
+    'git push > out',
+    'git push (x)',
+    'git push\nls',
+    'chdir /x; git push',
+    'popd; git push',
+    'sudo -D /x git push',
+    'nice git push',
+    'doas git push',
+    'git log --grep push',
+  ];
+  for (const c of forms) assert.ok(blocked(c), c);
+});
+
+test('commit は引数の引用符と括弧を許し、つなぐ文字と展開の文字は止める', () => {
+  assert.ok(!blocked('git commit -m "fix (a)"', 'commit|push'));
+  for (const c of ['git commit -m "a" && ls', 'git commit -m "$(x)"', 'git commit -m "`x`"', 'git commit -m x > f', 'git commit -m "a\nb"', 'git commit -m x; ls']) {
+    assert.ok(blocked(c, 'commit|push'), c);
+  }
+});
+
+test('git の語か動詞の語のどちらかが無ければ、当たりにならない', () => {
+  for (const c of ['git status', 'git log --oneline', 'echo gitpush', 'git pushd', 'echo "a;b" push', 'git status; echo x']) {
+    assert.equal(matchPush(c), null, c);
+  }
+});
+
+test('1MB の入力でも1秒以内に終わる', () => {
+  const shapes = [
+    'git '.repeat(262144),
+    ';git x'.repeat(170000),
+    ';a=a'.repeat(260000),
+    'env '.repeat(262144),
+    `${' '.repeat(1048576)}git`,
+    'git\n'.repeat(262144),
+    '-a '.repeat(349525),
+    'sudo '.repeat(209715),
+    `git "${'a'.repeat(1048576)}`,
+    'git "a" '.repeat(131072),
+    '\\'.repeat(1048576),
+    `git push ${' '.repeat(1048576)}x`,
+    `git -C /${'a'.repeat(1048576)} push`,
+    `git push ${'a '.repeat(524288)}`,
+  ];
+  for (const input of shapes) {
+    const t = Date.now();
+    matchPush(input);
+    assert.ok(Date.now() - t < 1000, `${input.slice(0, 12)} ${Date.now() - t} ms`);
+  }
+});

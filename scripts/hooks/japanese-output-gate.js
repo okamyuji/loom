@@ -1,0 +1,64 @@
+#!/usr/bin/env node
+// Stop hook: 直近ターンの応答本文が英語主体なら停止をブロックし、日本語での書き直しを求める。
+// settings.json の language: "Japanese" だけでは英語応答が続いたため、フックで強制する。
+'use strict';
+const fs = require('fs');
+
+const MIN_LATIN_LETTERS = 80;
+const MIN_JAPANESE_RATIO = 0.25;
+
+function isUserPrompt(entry) {
+  if (entry.type !== 'user' || !entry.message) return false;
+  const c = entry.message.content;
+  if (typeof c === 'string') return true;
+  return Array.isArray(c) && c.some((b) => b.type === 'text');
+}
+
+function lastTurnText(lines) {
+  const texts = [];
+  for (let i = lines.length - 1; i >= 0; i--) {
+    let entry;
+    try { entry = JSON.parse(lines[i]); } catch { continue; }
+    if (isUserPrompt(entry)) break;
+    if (entry.type !== 'assistant' || !entry.message) continue;
+    for (const b of entry.message.content || []) {
+      if (b.type === 'text' && b.text) texts.unshift(b.text);
+    }
+  }
+  return texts.join('\n');
+}
+
+// コード、URL、識別子は英語で当然なので、判定から外す。
+function prose(text) {
+  return text
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/`[^`\n]*`/g, ' ')
+    .replace(/https?:\/\/\S+/g, ' ')
+    .replace(/[\w.-]+\/[\w./-]+/g, ' ');
+}
+
+function judge(text) {
+  const p = prose(text);
+  const japanese = (p.match(/[぀-ヿ㐀-鿿]/g) || []).length;
+  const latin = (p.match(/[A-Za-z]/g) || []).length;
+  const ratio = japanese / Math.max(1, japanese + latin);
+  return { japanese, latin, ratio, english: latin >= MIN_LATIN_LETTERS && ratio < MIN_JAPANESE_RATIO };
+}
+
+function main() {
+  let input;
+  try { input = JSON.parse(fs.readFileSync(0, 'utf8')); } catch { return; }
+  if (input.stop_hook_active || !input.transcript_path) return;
+  let lines;
+  try { lines = fs.readFileSync(input.transcript_path, 'utf8').trim().split('\n'); } catch { return; }
+  const r = judge(lastTurnText(lines));
+  if (!r.english) return;
+  process.stdout.write(JSON.stringify({
+    decision: 'block',
+    reason: `応答本文が英語主体です（日本語比率 ${(r.ratio * 100).toFixed(0)}%）。` +
+      'ユーザーへの報告を日本語で書き直してください。コード、コマンド、識別子は原文のままで構いません。',
+  }));
+}
+
+if (require.main === module) main();
+module.exports = { judge, lastTurnText };

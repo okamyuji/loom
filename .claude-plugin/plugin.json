@@ -1,0 +1,13 @@
+{
+  "name": "loom",
+  "version": "0.1.0",
+  "description": "okamyuji の Claude Code 用 hook・rule・skill をまとめたプラグイン",
+  "author": {
+    "name": "okamyuji"
+  },
+  "license": "MIT",
+  "dependencies": [
+    "superpowers@claude-plugins-official",
+    "ponytail@ponytail"
+  ]
+}

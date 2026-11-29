@@ -1,0 +1,56 @@
+#!/usr/bin/env node
+// Stop hook: 待ちの行に書いた終了の目安の時刻が、実際の時計と大きくずれていれば止める。
+// 時計を見ずに時刻を見積もる癖が、memory（feedback-time-from-clock）の後も 2026-11-22 に再発したため、フックで強制する。
+// 過去の出来事の時刻は待ちの行の外に書くので、待ちの行だけを見る。
+'use strict';
+const fs = require('fs');
+
+const WAITING_LINE = /^待ち\s.*$/gm;
+const CLOCK = /(?<![\d:])(\d{1,2}):(\d{2})(?![\d:])/g;
+const DAY = 24 * 60;
+// 書いてから表示されるまでの遅れは許し、それより前は時計を見ていない証拠とみなす。
+const PAST_SLACK = 10;
+// 待ちの目安としては長すぎる。これより先は見積もりのずれとみなす。
+const FUTURE_LIMIT = 3 * 60;
+
+function judge(text, nowMinutes) {
+  const t = text.replace(/```[\s\S]*?```/g, ' ').replace(/`[^`\n]*`/g, ' ');
+  for (const line of t.match(WAITING_LINE) || []) {
+    for (const m of line.matchAll(CLOCK)) {
+      const h = Number(m[1]);
+      const min = Number(m[2]);
+      if (h > 23 || min > 59) continue;
+      // 今からの差を -12時間〜+12時間に揃え、日付をまたぐ見込みも扱う。
+      const diff = ((h * 60 + min - nowMinutes + DAY + DAY / 2) % DAY) - DAY / 2;
+      if (diff < -PAST_SLACK || diff > FUTURE_LIMIT) return m[0];
+    }
+  }
+  return null;
+}
+
+function nowJstMinutes() {
+  const d = new Date(Date.now() + 9 * 3600e3);
+  return d.getUTCHours() * 60 + d.getUTCMinutes();
+}
+
+function main() {
+  let input;
+  try { input = JSON.parse(fs.readFileSync(0, 'utf8')); } catch { return; }
+  if (input.stop_hook_active) return;
+  if (typeof input.last_assistant_message !== 'string') return;
+  const now = nowJstMinutes();
+  const found = judge(input.last_assistant_message, now);
+  if (!found) return;
+  const hh = Math.floor(now / 60);
+  const mm = String(now % 60).padStart(2, '0');
+  process.stdout.write(JSON.stringify({
+    decision: 'block',
+    reason: `待ちの行の時刻「${found}」が、今の時刻 ${hh}:${mm}（JST）と合いません。` +
+      '時刻を書く前に `TZ=Asia/Tokyo date +%H:%M` で今の時刻を確かめ、所要時間を足して書き直してください。' +
+      '所要時間しか分からないときは「約N分後」と書いてください。',
+  }));
+}
+
+if (require.main === module) main();
+
+module.exports = { judge };

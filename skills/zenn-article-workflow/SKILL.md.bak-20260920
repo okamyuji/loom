@@ -1,0 +1,31 @@
+---
+name: zenn-article-workflow
+description: Use when creating, revising, or finishing a Zenn article in ~/devs/zenn - runs the article-code consistency pipeline (mapping registration, checker, style check, DRAFTS_LOG) and enforces the publish rules (published stays false, weekly cadence is user-managed).
+---
+
+# Zenn Article Workflow
+
+Companion to the japanese-writing-style skill (invoke it for the prose itself) and the zenn-article-structure skill (REQUIRED for new articles and 章立て changes — it owns the article structure). This skill covers the repo-side pipeline in `~/devs/zenn`.
+
+## Hard rules
+
+- NEVER set `published: true` and NEVER ask whether to publish. Publishing is user-managed at one article per week (memory: feedback_zenn_publish_cadence).
+- `git push` syncs zenn.dev. Push only after verifying the diff touches ONLY drafts (`published: false`), `scripts/`, `articles-map.yaml`, or `DRAFTS_LOG.md`. A diff touching a published article's body goes live on push — get explicit user approval first.
+- Frontmatter `emoji` is mandatory Zenn metadata; never delete it.
+
+## Pipeline (per article)
+
+1. Register the mapping: add/update the article's entry in `articles-map.yaml` — flat 3 keys only (`slug:` / `repo:` / `confidence:`), comma-separated for multiple repos, `null` for concept articles. The pre-commit publish-check warns on unregistered articles.
+2. Consistency check: `node scripts/article-code-check.mjs <slug>`. Resolve every WARN with the repository implementation as the source of truth (fix the article, not the code). Pattern-explanation example code with no real counterpart goes into `scripts/article-code-check-ignore.txt` as `slug:token`, and the exclusion is noted in the final report.
+3. Style: apply japanese-writing-style rules; run its mechanical self-check (no `**` outside code, no sentence-final colon, no space between full-width and ASCII, no noun-phrase repetition 3+ per paragraph).
+4. Record readiness: append `<slug> 公開準備完了 YYYY-MM-DD <check summary>` to `DRAFTS_LOG.md`.
+5. Commit locally — one commit per article, message `docs(<slug>): 実装との整合と文体を公開前確認`.
+
+## Verification before closing
+
+```bash
+node scripts/article-code-check.mjs <slug>; echo $?   # must be 0
+grep -m1 "^published:" articles/<slug>.md              # must still be false for drafts
+```
+
+The lefthook pre-commit hook re-runs the checker automatically when a `published: false → true` flip is ever committed (that flip is the user's move, not yours).

@@ -1,0 +1,886 @@
+[
+  {
+    "id": "kiku-effect",
+    "pattern": "(?<![効有利])効(く|き(?![目率果])|い[てた]|きます|きません)(?![率果能])",
+    "severity": "error",
+    "message": "効果の中身を書かずに「効く」で済ませています。",
+    "good": [
+      "真価は〜にある",
+      "本領を発揮するのは〜のときです",
+      "〜が減る／〜が速くなる、と効果の内容を書く"
+    ],
+    "scenes": [
+      "*"
+    ]
+  },
+  {
+    "id": "dewanaku-contrast",
+    "pattern": "ではなく[、,]?",
+    "severity": "warn",
+    "message": "頼まれていない対比「AではなくB」で否定から入っています。",
+    "good": [
+      "対比が不要なら肯定形で直接「Bです」と書く",
+      "対比が必要なら「Aは〜。Bは〜。」と両方の内容を書く"
+    ],
+    "scenes": [
+      "*"
+    ]
+  },
+  {
+    "id": "bold-emphasis",
+    "pattern": "\\*\\*[^*\\n]+\\*\\*",
+    "severity": "error",
+    "message": "アスタリスク2つの強調は使いません。",
+    "good": [
+      "強調したい語を文の主語や文末に置いて、文の構造で目立たせる",
+      "見出しにする"
+    ],
+    "scenes": [
+      "*"
+    ]
+  },
+  {
+    "id": "colon-ending",
+    "pattern": "[぀-ヿ㐀-䶿一-鿿][）)」]?[:：]\\s*$",
+    "flags": "gm",
+    "severity": "error",
+    "message": "日本語の文末を「:」で終えています。",
+    "good": [
+      "「次のとおりです。」「〜を示します。」と文で締めてから列挙する"
+    ],
+    "scenes": [
+      "*"
+    ]
+  },
+  {
+    "id": "halfwidth-space-jp-alnum",
+    "pattern": "(?<!(?<![^\\n])[ \\t]*(?:[-*+・]|\\d+[.．)）])[ \\t]*\\S{0,30})(?:[぀-ヿ㐀-䶿一-鿿] [A-Za-z0-9]|[A-Za-z0-9] [぀-ヿ㐀-䶿一-鿿])",
+    "severity": "error",
+    "message": "全角文字と半角英数の間に不要な半角スペースがあります。",
+    "good": [
+      "「Stripeが」「3回」のように詰めて書く（見出しラベルや版数の並記は対象外）"
+    ],
+    "scenes": [
+      "*"
+    ],
+    "scope": "body"
+  },
+  {
+    "id": "count-first-heading",
+    "pattern": "[0-9０-９一二三四五六七八九十]+つの",
+    "scope": "heading",
+    "severity": "error",
+    "message": "見出しで数量を先出ししています。",
+    "good": [
+      "本文で個々を説明し、まとめで全体像を示す",
+      "見出しは内容を表す語にする（例:「導入時の注意点」）"
+    ],
+    "scenes": [
+      "*"
+    ]
+  },
+  {
+    "id": "sanbun",
+    "pattern": "散文",
+    "severity": "error",
+    "message": "「散文」を本文・地の文の意味で使っています。",
+    "good": [
+      "本文",
+      "文章"
+    ],
+    "scenes": [
+      "*"
+    ]
+  },
+  {
+    "id": "kaizoudo",
+    "pattern": "(?<!(画面|画像|ディスプレイ|モニター?|映像|カメラ|地図|印刷|スクリーン|センサー?)の?)解像度(?!\\s*[0-9０-９(（:：])",
+    "severity": "error",
+    "message": "テック用語比喩の「解像度」を使っています（画面・画像の解像度は対象外）。",
+    "good": [
+      "より具体的にする",
+      "精度を上げる",
+      "細かく分けて把握する"
+    ],
+    "scenes": [
+      "business"
+    ]
+  },
+  {
+    "id": "kieru-event",
+    "pattern": "(問題|事故|課題|障害|不具合|バグ|エラー|リスク|手戻り|ムダ|無駄|差分|ズレ|遅延)(は|が|も)[^。\\n]{0,12}消え",
+    "severity": "error",
+    "message": "事象の解消に「消える」を使っています。",
+    "good": [
+      "なくなる",
+      "収まる",
+      "解消する"
+    ],
+    "scenes": [
+      "*"
+    ]
+  },
+  {
+    "id": "roadmap-heading",
+    "pattern": "今後の(対応|開発)?予定",
+    "severity": "warn",
+    "message": "未確定の予定を断定しています。",
+    "good": [
+      "機能拡張として考えられる内容",
+      "足す余地があります"
+    ],
+    "scenes": [
+      "business"
+    ]
+  },
+  {
+    "id": "novel-opening",
+    "pattern": "ある日の?(朝|夜|午後|こと)[、,]",
+    "severity": "warn",
+    "message": "小説風の書き出しです。",
+    "good": [
+      "状況を時系列でなく事実から書き始める（例:「障害は〜で起きました。」）"
+    ],
+    "scenes": [
+      "business"
+    ]
+  },
+  {
+    "id": "koto-ga-dekimasu",
+    "pattern": "ことができ(ます|ません|る)",
+    "severity": "warn",
+    "message": "「〜ことができます」は冗長です。",
+    "good": [
+      "〜できます",
+      "〜られます"
+    ],
+    "scenes": [
+      "business"
+    ]
+  },
+  {
+    "id": "kanou-desu",
+    "pattern": "することが可能(です|になります|となります)",
+    "severity": "warn",
+    "message": "「〜することが可能です」は冗長です。",
+    "good": [
+      "〜できます"
+    ],
+    "scenes": [
+      "business"
+    ]
+  },
+  {
+    "id": "vague-tekisetsu",
+    "pattern": "適切(に|な)",
+    "severity": "warn",
+    "message": "何が適切かを書いていません。",
+    "good": [
+      "条件や値を書く（例:「タイムアウトは10秒に設定します」）"
+    ],
+    "scenes": [
+      "business"
+    ]
+  },
+  {
+    "id": "vague-kihonteki",
+    "pattern": "基本的に(は)?",
+    "severity": "warn",
+    "message": "「基本的に」は例外の存在をぼかします。",
+    "good": [
+      "例外を明記する（例:「〜の場合を除き、〜します」）",
+      "例外がなければ削る"
+    ],
+    "scenes": [
+      "business"
+    ]
+  },
+  {
+    "id": "seamless",
+    "pattern": "シームレス",
+    "severity": "warn",
+    "message": "「シームレス」は何が不要になるかを書いていません。",
+    "good": [
+      "再ログインなしで",
+      "手作業のコピーなしで、のように省ける手順を書く"
+    ],
+    "scenes": [
+      "business"
+    ]
+  },
+  {
+    "id": "jitsugen",
+    "pattern": "を実現(し|する|でき)",
+    "severity": "warn",
+    "message": "「実現する」は動作が曖昧です。",
+    "good": [
+      "具体的な動詞に置き換える（短縮する／自動化する／表示する）"
+    ],
+    "scenes": [
+      "business"
+    ]
+  },
+  {
+    "id": "kagon",
+    "pattern": "と言っても過言ではありません",
+    "severity": "warn",
+    "message": "誇張の定型句です。",
+    "good": [
+      "削って事実だけを書く"
+    ],
+    "scenes": [
+      "business"
+    ]
+  },
+  {
+    "id": "sasaru",
+    "pattern": "(に|へ)刺さ(る|り)",
+    "severity": "warn",
+    "message": "口語の比喩「刺さる」です。",
+    "good": [
+      "役立つ",
+      "合う",
+      "求められている"
+    ],
+    "scenes": [
+      "business"
+    ]
+  },
+  {
+    "id": "kimo",
+    "pattern": "(の|が)肝(は|です|で|に)",
+    "severity": "warn",
+    "message": "口語の比喩「肝」です。",
+    "good": [
+      "要点は",
+      "重要なのは"
+    ],
+    "scenes": [
+      "business"
+    ]
+  },
+  {
+    "id": "fukabori",
+    "pattern": "深掘り",
+    "severity": "warn",
+    "message": "流行語「深掘り」です。",
+    "good": [
+      "詳しく調べる",
+      "原因まで追う"
+    ],
+    "scenes": [
+      "business"
+    ]
+  },
+  {
+    "id": "sasete-itadaku",
+    "pattern": "させていただ",
+    "severity": "warn",
+    "message": "「させていただく」は過剰な敬語です。",
+    "good": [
+      "〜します",
+      "〜しました"
+    ],
+    "scenes": [
+      "business"
+    ]
+  },
+  {
+    "id": "chuui-hitsuyou",
+    "pattern": "注意が必要です",
+    "severity": "warn",
+    "message": "何に注意するかを書いていません。",
+    "good": [
+      "「〜すると〜が起きるので、〜してください」と対象と対処を書く"
+    ],
+    "scenes": [
+      "business"
+    ]
+  },
+  {
+    "id": "agerareru",
+    "pattern": "が挙げられます",
+    "severity": "warn",
+    "message": "「〜が挙げられます」は回りくどい表現です。",
+    "good": [
+      "〜があります",
+      "〜です"
+    ],
+    "scenes": [
+      "business"
+    ]
+  },
+  {
+    "id": "kotei-fixed-literal",
+    "pattern": "(基準|方針|仕様|前提|ルール)(を|は|も)[^。]{0,10}固定(し|する|した)",
+    "severity": "warn",
+    "message": "「基準を固定した」はfixedの直訳で不自然です。",
+    "good": [
+      "基準を先に決めて動かさない",
+      "事前に決めておいた基準",
+      "基準を確定させる"
+    ],
+    "scenes": [
+      "business"
+    ]
+  },
+  {
+    "id": "no-ceiling-effect-jargon",
+    "pattern": "天井効果",
+    "severity": "error",
+    "message": "「天井効果」は統計・心理学の専門語を転用した造語で、読み手に伝わらない",
+    "good": [
+      "適用前から既に達成していた",
+      "既存設定で足りている",
+      "追加しても差が出ない"
+    ],
+    "scenes": [
+      "business"
+    ]
+  },
+  {
+    "id": "no-confidence-note",
+    "pattern": "確信度",
+    "severity": "error",
+    "message": "公開文書に「確信度」を書きません。読み手を不安にさせるだけです",
+    "good": [
+      "断定できる事実だけを書き、確度の注記は付けない",
+      "未確認なら「未確認」と書き、確認後に本文を直す"
+    ],
+    "scenes": [
+      "*"
+    ]
+  },
+  {
+    "id": "bullet-label-period",
+    "pattern": "(?<![^\\n])[ \\t]*(?:[-*+・]|\\d+[.．)）])[ \\t]*[^。\\n]{1,30}(?<!ます|です|ません|でした|ました|ましょう|ください|ない|[るたいうくぐすつぬぶむ」）)])。[ \\t]*[^\\n]",
+    "severity": "warn",
+    "message": "箇条書きの見出し語を「。」で本文と区切っています。見出し語は名詞句のまま、半角スペース1つで本文とつなぎます。",
+    "good": [
+      "1. 目的 このタスクは検証の自動化です",
+      "- 検証方法 差分と実行結果を見ます"
+    ],
+    "scenes": [
+      "business"
+    ]
+  },
+  {
+    "id": "harai-ochi",
+    "pattern": "腹落ち",
+    "severity": "warn",
+    "message": "「腹落ち」は業界寄りの口語で、一般の読み手には砕けすぎる",
+    "good": [
+      "納得しました",
+      "理解できました"
+    ],
+    "scenes": [
+      "business"
+    ]
+  },
+  {
+    "id": "judgment-as-agent",
+    "pattern": "判断(は|が)(どう)?動(く|き|い[てた])",
+    "severity": "warn",
+    "message": "「判断」を主語にして動かす無生物主語の表現は不自然。判断する人を主語にする",
+    "good": [
+      "どういった判断をすべきか",
+      "判断の基準はどう変わるか"
+    ],
+    "scenes": [
+      "business"
+    ]
+  },
+  {
+    "id": "mamori-ga-iru",
+    "pattern": "守りが(要|い)(る|り|っ)",
+    "severity": "warn",
+    "message": "「守りが要る」は英語の直訳調で不自然。何が必要かを具体的に書く",
+    "good": [
+      "対策が必要になる",
+      "安全対策を何重にも分けて実施する"
+    ],
+    "scenes": [
+      "business"
+    ]
+  },
+  {
+    "id": "taisaku-wo-tsumu",
+    "pattern": "(対策|検証|層|防御|ガードレール)を積(む|み|ん)|(対策|検証|層|防御)の積み方",
+    "severity": "warn",
+    "message": "「対策を積む」「層を積む」は通常使わない言い回し。実施する、と書く",
+    "good": [
+      "安全対策を実施する",
+      "安全対策を何重にも分けて実施する"
+    ],
+    "scenes": [
+      "business"
+    ]
+  },
+  {
+    "id": "sotogawa-ni-aru",
+    "pattern": "外側(に|で)(しか|だけ)?(あ[りるっ]|出|発生)",
+    "severity": "warn",
+    "message": "抽象的な対象に「外側にある、外側に出る」を使うと不自然です。物理的な位置でなければ「以外」で書きます",
+    "good": [
+      "〜以外で発生していました",
+      "〜以外だけで発生した"
+    ],
+    "scenes": [
+      "business"
+    ]
+  },
+  {
+    "id": "kumiageru",
+    "pattern": "組み上げ",
+    "severity": "warn",
+    "message": "設計や実装の進め方を「組み上げる」と書くと何をしたのかが伝わりません",
+    "good": [
+      "データ構造から順番に設計していきました",
+      "〜から順番に設計し、実装しました"
+    ],
+    "scenes": [
+      "business"
+    ]
+  },
+  {
+    "id": "onaji-muki",
+    "pattern": "同じ向きを(示|指)",
+    "severity": "warn",
+    "message": "結論や傾向を「向き」と書く比喩は不自然です",
+    "good": [
+      "同じ結論を示しています",
+      "同じ傾向を報告しています"
+    ],
+    "scenes": [
+      "business"
+    ]
+  },
+  {
+    "id": "aite-gijinka",
+    "pattern": "(頼る|比べる)相手",
+    "severity": "warn",
+    "message": "依存先や比較対象を「相手」と擬人化しません",
+    "good": [
+      "依存の少ないデータ構造",
+      "比較対象のない1つのプロジェクト"
+    ],
+    "scenes": [
+      "business"
+    ]
+  },
+  {
+    "id": "basho-hiyu",
+    "pattern": "(複雑さを置く|力を入れる|時間を使う)場所",
+    "severity": "warn",
+    "message": "重点や優先順位を「場所」の比喩で書きません",
+    "good": [
+      "重点が変わります",
+      "人間が時間をかけるべきなのは〜です"
+    ],
+    "scenes": [
+      "business"
+    ]
+  },
+  {
+    "id": "tono-sakaime",
+    "pattern": "との境目",
+    "severity": "warn",
+    "message": "システム間の接続を「境目」と書くと意味があいまいです",
+    "good": [
+      "Godotとの連携部分",
+      "外部システムとの接続部分"
+    ],
+    "scenes": [
+      "business"
+    ]
+  },
+  {
+    "id": "hantei-setsumei-nashi",
+    "pattern": "(?<!当たり|攻撃|やられ)判定の(位置|区間|形)",
+    "severity": "warn",
+    "message": "格闘ゲームの「判定」を説明なしで使うと、知らない読者には意味が通じません",
+    "good": [
+      "攻撃が当たる範囲の位置",
+      "攻撃が当たる時間の範囲"
+    ],
+    "scenes": [
+      "business"
+    ]
+  },
+  {
+    "id": "tokuru-ushinau-contrast",
+    "pattern": "(得られる|得る|失う)(もの|の)(は|が|も)",
+    "severity": "warn",
+    "message": "「得るのは〜、失うのは〜」はtrade-offの直訳で、連発すると不自然になる",
+    "good": [
+      "利点は〜、欠点は〜です",
+      "その代わり〜になります",
+      "ただし〜という難点があります"
+    ],
+    "scenes": [
+      "business"
+    ]
+  },
+  {
+    "id": "kotei-pinned",
+    "pattern": "固定(する|され|し[てた])",
+    "severity": "warn",
+    "message": "「固定する」はpinnedの直訳になりやすい",
+    "good": [
+      "特定のサーバーに張り付く",
+      "〜に決めておく",
+      "〜から動かさない"
+    ],
+    "scenes": [
+      "business"
+    ]
+  },
+  {
+    "id": "kowarekata",
+    "pattern": "壊れ方|失敗モード|障害モード",
+    "severity": "warn",
+    "message": "「壊れ方」はfailure modeの直訳で不自然",
+    "good": [
+      "〜という障害が起きるようになります",
+      "〜という問題が新たに生じます"
+    ],
+    "scenes": [
+      "business"
+    ]
+  },
+  {
+    "id": "atatame-warmup",
+    "pattern": "温め|温ま[らりるれろっ]",
+    "severity": "warn",
+    "message": "「温め」「温まる」はwarm upの直訳で、JITや計測の文脈では違和感がある",
+    "good": [
+      "ウォームアップ（300秒のウォームアップ）",
+      "JITが最適化を終えるまで予備実行する",
+      "定常の速さに達する"
+    ],
+    "scenes": [
+      "business"
+    ]
+  },
+  {
+    "id": "temoto-vague",
+    "pattern": "手元(で|の|に|から|へ)",
+    "severity": "error",
+    "message": "「手元」は、読者の環境か筆者の環境かが曖昧になります。",
+    "good": [
+      "読者の環境なら「自分のパソコンで」「自分のマシンで」",
+      "筆者が実測した環境なら「筆者のmacOSで」のように機種や版まで書く",
+      "処理する側を指すなら「クライアント自身が」のように主体を書く"
+    ],
+    "scenes": [
+      "business"
+    ]
+  },
+  {
+    "id": "shomeisho-taba",
+    "pattern": "証明書の束|束の中身|(?:た|含めた|送る)束",
+    "severity": "warn",
+    "message": "「束」は bundle の直訳で、日本語の技術文書では通じにくい表現です。",
+    "good": [
+      "サーバー証明書と中間証明書を順に並べたものは「証明書チェーン」と書く",
+      "中身を指すなら「証明書チェーンの中身」「送られてきた証明書チェーン」"
+    ],
+    "scenes": [
+      "business"
+    ]
+  },
+  {
+    "id": "ip-vs-ipaddress",
+    "pattern": "(送信元|宛先|元の|クライアントの|ロードバランサの|利用者の|接続元の|異なる|ログの|に残る)IP(?!アドレス|v[46])|IPを変え",
+    "severity": "warn",
+    "message": "番号を指すときに「IP」と書くと、プロトコルのIPと区別できません。",
+    "good": [
+      "番号を指すときは「送信元IPアドレス」「ロードバランサのIPアドレス」のように「IPアドレス」と書く",
+      "プロトコルを指すときだけ「IP」と書く"
+    ],
+    "scenes": [
+      "business"
+    ]
+  },
+  {
+    "id": "handan-wareru",
+    "pattern": "(判断|判定|答え)(が|は|も)?[^。]{0,8}割れ(る|て|た|ない|ず|やす)|両側に割れ",
+    "severity": "warn",
+    "message": "「判断が割れる」は英語のsplitの直訳で不自然です（「意見が割れる」「票が割れる」は自然なので対象外）",
+    "good": [
+      "答えが分かれる",
+      "残すと消すの両方の答えが出る",
+      "判断に迷う"
+    ],
+    "scenes": [
+      "business"
+    ]
+  },
+  {
+    "id": "kotei-hanni-pinned",
+    "pattern": "固定範囲",
+    "severity": "warn",
+    "message": "「固定範囲」は英語pinnedの直訳で意味が通りにくいです",
+    "good": [
+      "残す範囲",
+      "削除の対象から外すメッセージ",
+      "先頭と直近N件のメッセージ"
+    ],
+    "scenes": [
+      "business"
+    ]
+  },
+  {
+    "id": "chijimeru-compact",
+    "pattern": "(?<!短|伸)縮(め|む|ま|ん)",
+    "severity": "warn",
+    "message": "「縮める」はcompactの直訳で不自然です（「短縮」「伸縮」は対象外）",
+    "good": [
+      "圧縮する",
+      "圧縮後の",
+      "compactionする"
+    ],
+    "scenes": [
+      "business"
+    ]
+  },
+  {
+    "id": "shimon-fingerprint",
+    "pattern": "指紋",
+    "severity": "warn",
+    "message": "「指紋」は fingerprint の直訳で、コードやデータの文脈では不自然です。",
+    "good": [
+      "計算結果を指すなら「ハッシュ値」と書く（例: 部分木ごとのハッシュ値を計算する）",
+      "手法名として残すなら原語の「fingerprint」と書く"
+    ],
+    "scenes": [
+      "business"
+    ]
+  },
+  {
+    "id": "machine-listed-lines",
+    "pattern": "機械が(挙げ|あげ|示し|出し)た|少数の行",
+    "severity": "warn",
+    "message": "「機械が挙げた少数の行」は、何のツールが何を指摘したのかが伝わらない言い回しです",
+    "good": [
+      "検証ツールが指摘した箇所",
+      "evilutionが生き残りとして示した変異"
+    ],
+    "scenes": [
+      "business"
+    ]
+  },
+  {
+    "id": "heading-unexplained-rewrite",
+    "pattern": "^#{1,6} .*書き換え(を|が)(見つけ|見逃|検出)",
+    "severity": "warn",
+    "message": "見出しの「書き換え」は、何を誰が書き換えたのかが伝わりません",
+    "good": [
+      "テストが通っても誤りを見逃すことがある",
+      "実装に入った誤りを見つけられない"
+    ],
+    "scenes": [
+      "business"
+    ]
+  },
+  {
+    "id": "heading-rewrite-unclear",
+    "pattern": "書き換え(を|が)(見つけ|見逃|検出)",
+    "severity": "warn",
+    "message": "見出しの「書き換え」は、何を誰が書き換えたのかが伝わりません",
+    "good": [
+      "テストが通っても誤りを見逃すことがある",
+      "実装に入った誤りを見つけられない"
+    ],
+    "scenes": [
+      "business"
+    ],
+    "scope": "heading"
+  },
+  {
+    "id": "hole-gap-literal",
+    "pattern": "(?<!落とし|抜け)穴(?!場)",
+    "severity": "warn",
+    "message": "「検証の穴」「穴を塞ぐ」の「穴」は英語のgapやholeの直訳に寄った言い方で、日本語の技術文ではふつう使わない",
+    "good": [
+      "見落とし",
+      "抜け・漏れ",
+      "テストが見逃す不具合"
+    ],
+    "scenes": [
+      "business"
+    ]
+  },
+  {
+    "id": "kikai-de-tomeru",
+    "pattern": "(機械|仕組み)(で|が)止め",
+    "severity": "warn",
+    "message": "「機械で止める」は、誰が何をどう止めるのかが読み取れず不自然です",
+    "good": [
+      "規則を自動の検査に組み込む",
+      "検査を通らない変更はcommitできないようにする",
+      "規則に反する変更を自動で差し戻す"
+    ],
+    "scenes": [
+      "business"
+    ]
+  },
+  {
+    "id": "kensa-to-kensho",
+    "pattern": "検査",
+    "severity": "warn",
+    "message": "ソフトウェアやシステムの文脈では「検査」より「検証」が通例の用語です",
+    "good": [
+      "検証",
+      "自動の検証に組み込む"
+    ],
+    "scenes": [
+      "business"
+    ]
+  },
+  {
+    "id": "buhin-system-component",
+    "pattern": "(システム|構成|ストリーミング|アーキテクチャ|基盤)の部品|部品(の置き(方|場所)|をどこ|ごと|を組)",
+    "severity": "warn",
+    "message": "システムの構成要素を「部品」と呼ぶのはこなれていない",
+    "good": [
+      "指す対象を名前で書く（書き込み側、relay、読み手）",
+      "構成要素",
+      "各プロセス"
+    ],
+    "scenes": [
+      "business"
+    ]
+  },
+  {
+    "id": "kowasu-fault-walkthrough",
+    "pattern": "(意図的に|途中で|どこで)壊|壊しながら|(フロー|道|構成)を.{0,8}壊[しすさ]",
+    "severity": "warn",
+    "message": "設計の検討で障害を想定することを「壊す」と書くと不自然です",
+    "good": [
+      "途中で意図的に障害を発生させる",
+      "障害が起きた場合にどう動くかを確かめる"
+    ],
+    "scenes": [
+      "business"
+    ]
+  },
+  {
+    "id": "tadoru-flow-walkthrough",
+    "pattern": "(行動|フロー|流れ|1本|出口)(を|まで).{0,12}(たど|辿)[るりれ]|(たど|辿)り(終え|直)",
+    "severity": "warn",
+    "message": "処理の流れを「たどる」と書くのは日常の文章では使わない言い方です",
+    "good": [
+      "処理を順に追う",
+      "意図的に障害を発生させて動きを確かめる"
+    ],
+    "scenes": [
+      "business"
+    ]
+  },
+  {
+    "id": "test-kotei-direct-translation",
+    "pattern": "(挙動|振る舞い|動作)(を|の)固定|テスト[^。]{0,30}固定(する|します|し[てた]?|した)",
+    "severity": "warn",
+    "message": "「挙動を固定する」「テストで固定する」は pin down の直訳で、日本語として不自然",
+    "good": [
+      "テストで挙動を確かめる",
+      "変わっていないことをテストで確かめ続ける"
+    ],
+    "scenes": [
+      "business"
+    ]
+  },
+  {
+    "id": "taikou-regression-direct-translation",
+    "pattern": "退行",
+    "severity": "warn",
+    "message": "「退行」は regression の直訳で、日本語の技術文として不自然",
+    "good": [
+      "何が壊れたかを具体的に書く（分岐が消えてもテストで気づけない）",
+      "デグレ"
+    ],
+    "scenes": [
+      "business"
+    ]
+  },
+  {
+    "id": "kai-sentaku-direct-translation",
+    "pattern": "下位の(選択|判断|論点|問題|決定)",
+    "severity": "warn",
+    "message": "「下位の選択」は secondary choice の直訳で、日本語としてこなれていない",
+    "good": [
+      "〜を満たしたうえで決める",
+      "〜のあとで選べばよい"
+    ],
+    "scenes": [
+      "business"
+    ]
+  },
+  {
+    "id": "no-temoto",
+    "pattern": "手元",
+    "severity": "error",
+    "message": "「手元」はCIやリモートとの対比では比喩的でぼやける。場所をはっきり書く",
+    "good": [
+      "ローカル環境で実行する",
+      "ローカルの clone",
+      "この Mac で実行する"
+    ],
+    "scenes": [
+      "business"
+    ]
+  },
+  {
+    "id": "short-topic-comma",
+    "pattern": "(?<=^|[。！？\\n「（])(?:この|その|あの|各|本|今回の|次の)?[一-龥ァ-ヶーA-Za-zＡ-Ｚａ-ｚ0-9.]{1,10}(?<!場合|際|時|上|的|結果として)(?:は|が|では|には|でも|とは)、",
+    "severity": "warn",
+    "message": "短い主語や主題（「〜は」「〜では」）の直後に読点を打っています。読点がなくても誤解なく読めます。",
+    "good": [
+      "読点だけを外す（「回覧板は木曜の朝に回します」「この章では用語を統一します」）",
+      "長い主語・節を含む主語、条件の枠（〜場合は、）、並べ、掛かり先が変わる所の読点は残す"
+    ],
+    "scenes": [
+      "business"
+    ]
+  },
+  {
+    "id": "short-topic-comma-wide",
+    "pattern": "(?<=^|[。！？\\n「（])[^、。！？\\n「」（）]{1,16}(?<!場合|際|とき|時|上|的|ため|ので|けれど|ですが|ても)(?:は|も)、",
+    "severity": "warn",
+    "message": "文頭の短い主題（「〜の〜は」「〜するのは」「〜も」）の直後に読点を打っています。読点がなくても誤解なく読めます。",
+    "good": [
+      "読点だけを外す（「28ページのコラムはAIを搭載すれば〜」「接続プールの上限は同時に開かれる〜」）",
+      "書き換えで新しい読点を足さない。長い主語、条件の枠（〜場合は、）の読点だけを残す"
+    ],
+    "scenes": [
+      "business"
+    ]
+  },
+  {
+    "id": "short-clause-comma",
+    "pattern": "(?<=^|[。！？\\n「（])[^、。！？\\n「」（）]{1,14}(?<!ただし|なお|すると)(?:と|から)、",
+    "severity": "warn",
+    "message": "文頭の短い条件や起点（「〜を書くと、」「〜の確定から、」）の直後に読点を打っています。短い文では読点がなくても読めます。",
+    "good": [
+      "読点だけを外す（「入口ごとに認可を書くと片方だけを直して〜」「設計は前提の確定からその前提にもとづく〜」）",
+      "書き換えで新しい読点を足さない"
+    ],
+    "scenes": [
+      "business"
+    ]
+  },
+  {
+    "id": "light-query-karui",
+    "pattern": "軽い(問い合わせ|クエリ|リクエスト)",
+    "severity": "warn",
+    "message": "「軽い問い合わせ」はこなれない言い方で、何が軽いのかが伝わりません。",
+    "good": [
+      "DBの処理が軽く済む条件",
+      "注文日を1日に絞った一覧（light）のように中身を書く"
+    ],
+    "scenes": [
+      "business"
+    ]
+  }
+]

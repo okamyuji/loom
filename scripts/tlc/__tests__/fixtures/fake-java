@@ -1,0 +1,25 @@
+#!/bin/sh
+# TLC の出力を、仕様の名前だけで真似る。引数は FAKE_JAVA_LOG に追記する。
+[ -n "$FAKE_JAVA_LOG" ] && echo "$*" >> "$FAKE_JAVA_LOG"
+for last in "$@"; do :; done
+n=$(basename "$last" .tla | sed -n 's/.*_broken_//p')
+case "$last" in *Big*) head -c 3000000 /dev/zero | tr '\0' x; echo ;; esac
+case "$last" in
+  *Silent.tla) echo "something odd"; exit 0 ;;
+  *Mixed.tla) printf 'Error: TLC threw an unexpected exception.\nModel checking completed. No error has been found.\n'; exit 0 ;;
+  *Other_broken_1.tla)
+    echo "Error: Invariant INV_2 is violated."
+    exit 12 ;;
+  *Weak_broken_1.tla) ;;
+  *Temporal_broken_1.tla)
+    echo "Error: Temporal properties were violated."
+    exit 13 ;;
+  *_broken_*.tla|*Failing.tla)
+    echo "TLC2 Version fake"
+    echo "Error: Invariant INV_${n:-1} is violated."
+    echo "Error: The behavior up to this point is:"
+    echo "State 1: <Initial predicate>"
+    echo "x = 0"
+    exit 12 ;;
+esac
+echo "Model checking completed. No error has been found."

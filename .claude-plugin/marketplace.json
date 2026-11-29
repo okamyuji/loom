@@ -1,0 +1,18 @@
+{
+  "name": "loom-local",
+  "description": "okamyuji の Claude Code 用プラグインの置き場",
+  "owner": {
+    "name": "okamyuji"
+  },
+  "allowCrossMarketplaceDependenciesOn": [
+    "claude-plugins-official",
+    "ponytail"
+  ],
+  "plugins": [
+    {
+      "name": "loom",
+      "source": "./",
+      "description": "okamyuji の Claude Code 用 hook・rule・skill をまとめたプラグイン"
+    }
+  ]
+}
