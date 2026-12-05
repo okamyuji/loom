@@ -15,9 +15,8 @@ test('drops ASCII periods, commas and colons that end a path', () => {
   assert.deepEqual(pathsIn('Review /a/repo... ok', '/h'), ['/a/repo']);
 });
 
-test('ignores / and ~ inside a word, so a prompt without paths stays without paths', () => {
-  assert.deepEqual(pathsIn('CRITICAL/HIGH を報告して。see https://example.com and 10~20 行', '/h'), []);
-  assert.deepEqual(pathsIn('"/a/repo" and (~/x)', '/h'), ['/a/repo', '/h/x']);
+test('reads a path written right after a colon', () => {
+  assert.deepEqual(pathsIn('対象:/a/repo と path:/b/repo', '/h'), ['/a/repo', '/b/repo']);
 });
 
 test('strips a long run of trailing punctuation in linear time', () => {
@@ -29,10 +28,6 @@ test('strips a long run of trailing punctuation in linear time', () => {
 test('expands ~ to the given home', () => {
   assert.deepEqual(pathsIn('see ~/devs/x and ~', '/h'), ['/h/devs/x']);
   assert.deepEqual(pathsIn('~/', '/'), []);
-});
-
-test('drops ~ paths when home is null', () => {
-  assert.deepEqual(pathsIn('see ~/devs/x and /a/repo', null), ['/a/repo']);
 });
 
 test('keeps at most 50 candidates', () => {

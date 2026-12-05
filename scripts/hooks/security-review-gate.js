@@ -17,7 +17,6 @@ const { spawnSync } = require('child_process');
 const { stateDir } = require('./lib/state-dir');
 const { matchPush, problemOf } = require('./lib/git-cmd');
 const { readStdin } = require('./lib/stdin');
-const { pathsIn } = require('./lib/prompt-paths');
 
 const STATE_DIR = stateDir('security-review');
 const BYPASS = '# security-ok';
@@ -85,7 +84,7 @@ function blockReason(input, m) {
   return (
     `[Hook] BLOCKED: git push の前に ${AGENT} の点検が未実行です（${root}）。` +
     `Agent ツールで subagent_type="${AGENT}" を起動し、push 対象の変更を点検させてください。` +
-    `点検済みの印は、依頼文で最初に絶対パスで書いたリポジトリ1つだけに付くので、${root} を最初に書き、後ろに空白か改行を置いてください。` +
+    `依頼文の最初の行に \`対象: ${root}\` と書いてください。点検済みの印は、この行のリポジトリだけに付きます。` +
     `CRITICAL/HIGH を直してから再実行します。編集すると点検記録は無効化されます。` +
     `ユーザーの明示指示がある場合のみ、コマンド末尾に \`${BYPASS}\` を付けて回避できます。`
   );
@@ -104,13 +103,13 @@ function promptOf(transcriptPath) {
   }
 }
 
+// 依頼文の最初の行 `対象: <絶対パス>`。文章からパスを推し量ると、書き方ひとつで別のリポジトリや cwd に印が付き、点検していない push が通る。
+const TARGET_LINE = /^\s*対象[:：]\s*(\/.*?)\s*$/;
+
 function mark(input) {
   if (!AGENTS.has(input.agent_type)) return 0;
-  // 印を付けるのは、依頼文で最初に名指ししたリポジトリ1つだけ。参考に挙げた別のリポジトリや cwd に付けると、点検していない push が通る。
-  // cwd を対象にするのは、依頼文にパスが1つも無いときだけ。パスはあるのに読めないとき（~ の形など）は、どこにも印を付けない。
-  const prompt = promptOf(input.agent_transcript_path);
-  const named = pathsIn(prompt).length > 0;
-  const root = pathsIn(prompt, null).map(rootOf).find(Boolean) || (named ? null : rootOf(input.cwd || process.cwd()));
+  const m = TARGET_LINE.exec(promptOf(input.agent_transcript_path).split('\n', 1)[0]);
+  const root = m ? rootOf(m[1]) : null;
   if (!root) return 0;
   fs.mkdirSync(STATE_DIR, { recursive: true });
   fs.writeFileSync(markerPath(root), JSON.stringify({ root, session_id: input.session_id, ts: Date.now() }));
