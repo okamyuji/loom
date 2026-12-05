@@ -118,7 +118,7 @@ test('commit は引数の引用符と括弧を許し、つなぐ文字と展開�
 });
 
 test('-m に書けない本文で止めたとき、案内はファイルを渡す git commit -F を示し、その形は通る', () => {
-  for (const c of ['git commit -m "feat: a" -m "Trailer: Bot <bot@example.com>"', 'git commit -m "feat: a\n\nbody"', "git commit -F - <<'X'\nfeat: a\nX"]) {
+  for (const c of ['git commit -m "feat: a" -m "Trailer: Bot <bot@example.com>"', 'git commit -m "feat: a\n\nbody"', 'git commit -m "fix: `name` に合わせる"', "git commit -F - <<'X'\nfeat: a\nX"]) {
     const p = problemOf(matchGit(c, 'commit|push'));
     assert.ok(p, c);
     assert.match(p, /git commit -F <絶対パス>/, c);
