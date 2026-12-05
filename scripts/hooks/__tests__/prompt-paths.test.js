@@ -11,6 +11,7 @@ test('stops a path at full-width brackets, commas and periods', () => {
 
 test('expands ~ to the given home', () => {
   assert.deepEqual(pathsIn('see ~/devs/x and ~', '/h'), ['/h/devs/x']);
+  assert.deepEqual(pathsIn('~/', '/'), []);
 });
 
 test('drops ~ paths when home is null', () => {
