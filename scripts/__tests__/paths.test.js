@@ -9,14 +9,12 @@ const DIRS = ['scripts', 'scripts/hooks', 'ja-style', 'bin'];
 const HOME_FORMS = String.raw`(?:~|\$HOME|\$\{HOME\}|"\$HOME")`;
 const FORBIDDEN = new RegExp(`${HOME_FORMS}/\\.claude/(?:scripts|ja-style|hooks)(?![\\w-])`);
 // 従来の包み `node ~/.claude/scripts/sbx.js` は元の場所を片づけるまで使われる。
-// 試験の2本は `sbx.jsx` の否定の例も持つ。ソースの2本は `sbx.js` だけを許す
+// 試験は `sbx.jsx` の否定の例も持つ。ソースは `sbx.js` だけを許す
 const SBX_JS = String.raw`(?:~|\$HOME)/\.claude/scripts/sbx\.js(?![\w.])`;
 const SBX_JSX = String.raw`(?:~|\$HOME)/\.claude/scripts/sbx\.jsx(?![\w.])`;
 const ALLOW = {
   'scripts/hooks/sbx-unwrap-run.js': [new RegExp(SBX_JS, 'g')],
-  'scripts/hooks/home-bulk-delete-gate.js': [new RegExp(SBX_JS, 'g')],
   'scripts/hooks/__tests__/sbx-unwrap-run.test.js': [new RegExp(`${SBX_JS}|${SBX_JSX}`, 'g')],
-  'scripts/hooks/__tests__/home-bulk-delete-gate.test.js': [new RegExp(`${SBX_JS}|${SBX_JSX}`, 'g')],
 };
 
 function violations(rel, text) {
@@ -62,8 +60,8 @@ test('禁止の判定は状態の置き場と別名を通す', () => {
     assert.deepEqual(violations('scripts/x.sh', line), [], line);
 });
 
-test('例外の4ファイルでも sbx.js の語尾が違う名前は捕まえる', () => {
-  const src = 'scripts/hooks/home-bulk-delete-gate.js';
+test('例外のファイルでも sbx.js の語尾が違う名前は捕まえる', () => {
+  const src = 'scripts/hooks/sbx-unwrap-run.js';
   assert.deepEqual(violations(src, `x ~/${H}/scripts/sbx.js y`), []);
   for (const line of [`~/${H}/scripts/sbx.jsx`, `~/${H}/scripts/sbx.json`, `~/${H}/scripts/sbx.js.bak`, `~/${H}/scripts/other.js`])
     assert.equal(violations(src, line).length, 1, line);
