@@ -292,6 +292,13 @@ test('marks the repo when a full-width bracket or comma follows its path in a Ja
   }
 });
 
+test('does not mark a repo the prompt names only with ~', () => {
+  const { repo, home } = setup();
+  commitFile(repo, 'src/app.js');
+  run('mark', reviewed(os.tmpdir(), 's1', 'security-reviewer', `規則は ~/${path.relative(home, repo)} に従う`), home);
+  assert.equal(run('gate', push(repo), home).status, 2);
+});
+
 test('reads the prompt when the transcript stores content as text blocks', () => {
   const { repo, home } = setup();
   commitFile(repo, 'src/app.js');
