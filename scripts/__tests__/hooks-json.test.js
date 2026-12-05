@@ -14,7 +14,7 @@ const h = (name) => `scripts/hooks/${name}`;
 const EXPECTED = [
   { event: 'PreToolUse', matcher: 'Bash|Agent|Task', runner: 'node', script: h('review-round-budget.js'), args: 'check' },
   { event: 'PreToolUse', matcher: 'Bash', runner: 'node', script: h('block-plain-vite.js') },
-  { event: 'PreToolUse', matcher: 'Bash', runner: 'node', script: h('block-eslint-prettier.js') },
+  { event: 'PreToolUse', matcher: 'Bash', runner: 'node', unwrap: true, script: h('block-eslint-prettier.js') },
   { event: 'PreToolUse', matcher: 'Bash', runner: 'node', unwrap: true, script: h('block-no-verify-precise.js') },
   { event: 'PreToolUse', matcher: 'Bash', runner: 'node', unwrap: true, script: h('ponytail-review-gate.js'), args: 'gate', timeout: 10 },
   { event: 'PreToolUse', matcher: 'Bash', runner: 'node', unwrap: true, script: h('security-review-gate.js'), args: 'gate', timeout: 10 },

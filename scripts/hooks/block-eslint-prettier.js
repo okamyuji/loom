@@ -12,8 +12,7 @@ const INIT = /\b(?:npm|pnpm|yarn|bun)\s+(?:init|create)\s+@eslint\/config\b|\bes
 // 足すコマンドの開始位置。見つからなければ -1
 function addIndex(cmd) {
   for (const m of cmd.matchAll(ADD)) {
-    // sbx '…' や bash -c "…" で包むと、最後の語に閉じ引用符が付く
-    if (m[1].trim().split(/\s+/).some((t) => FAMILY.test(t.replace(/['"]/g, '')))) return m.index;
+    if (m[1].trim().split(/\s+/).some((t) => FAMILY.test(t))) return m.index;
   }
   const init = cmd.match(INIT);
   return init ? init.index : -1;
