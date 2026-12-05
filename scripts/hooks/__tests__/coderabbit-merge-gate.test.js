@@ -29,6 +29,38 @@ test('gh の語か merge を含む語のどちらかが無ければ、当たり�
   for (const c of ['gh pr view 5', 'echo ghpr merge', 'git merge main', 'gh pr list']) assert.deepEqual(parseMergeArgs(c), [], c);
 });
 
+test('merge の状態を読むだけの項目名は当たりにせず、merge の操作を含めば止める', () => {
+  for (const c of [
+    'gh pr view 7 --json mergeStateStatus',
+    'gh pr view 7 -R a/b --json state,mergeable,mergedAt,mergedBy,mergeCommit',
+    'gh pr list --json number,MERGEABLE',
+    "rtk gh pr status --json mergeStateStatus --jq '.currentBranch | .mergeStateStatus'",
+  ]) {
+    assert.deepEqual(parseMergeArgs(c), [], c);
+  }
+  for (const c of [
+    'gh pr view 7 --json mergeable && gh pr merge 7',
+    'gh pr view 7 --json mergeStateStatus; gh api -X PUT repos/a/b/pulls/7/merge',
+    "gh api graphql -f query='mutation{mergePullRequest(input:{pullRequestId:\"x\"}){clientMutationId}}'",
+    "gh api graphql -f query='mutation{enablePullRequestAutoMerge(input:{pullRequestId:\"x\"}){clientMutationId}}'",
+    'gh pr view 7 --json mergeableX',
+    'gh pr view 7 --json automergeable',
+    'gh pr view 7 --json mergeable && gh pr m""erge 7',
+    "gh pr view 7 --json mergeable; gh pr m''erge 7",
+    'gh pr view 7 --json mergeable\ngh pr m""erge 7',
+    'gh pr view 7 --json mergeable $(gh pr m""erge 7)',
+    'gh pr view 7 --json mergeable `gh pr m""erge 7`',
+    `gh pr view 7 --json mergeable "a'" ; gh pr m''erge 7`,
+    "gh api repos/a/b/pulls/7 --jq '.mergeable'",
+    'gh pr view 7 --json mergeable ${IFS}x',
+    "gh pr view 7 --json mergeable `gh pr m''erge 7`",
+    'gh pr comment 7 --body mergeable',
+    'gh run list --json mergeable',
+  ]) {
+    assert.equal(problemOf(c), 'form', c);
+  }
+});
+
 test('これまでに挙がった止める形は、すべて止まる', () => {
   for (const c of [
     'gh pr merge "12"',

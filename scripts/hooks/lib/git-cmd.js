@@ -32,7 +32,7 @@ const gitWord = binWord('git');
 // バックスラッシュは引用符を打ち消して、引用符の値を外す処理をずらすので、どちらの動詞でも止める
 const BAD_ARGS = { push: /[;&|$`<>()\n\\]/, commit: /[;&|$`<>\n\\]/ };
 
-const MESSAGE = 'push と commit は `git [-C <絶対パス>] push|commit ...` の1つのコマンドだけで打ってください（cd、env、複数の呼び出し、前置き、変数、コマンドをつなぐ文字は、対象を門が読みません）。';
+const MESSAGE = 'push と commit は `git [-C <絶対パス>] push|commit ...` の1つのコマンドだけで打ってください（cd、env、複数の呼び出し、前置き、変数、コマンドをつなぐ文字は、対象を門が読みません）。commit のメッセージに改行か < > $ ` \\ ; & | のどれかが要るとき（本文や Co-Authored-By）は、Write の道具でファイルに書き、`git commit -F <絶対パス>` で渡してください。';
 
 // 当たりのとき、[0] は全体、[3] は -C の絶対パス（無ければ undefined）、[4] は動詞。
 // 形に合わないとき、problem に止める理由を入れる。合うときは null。
