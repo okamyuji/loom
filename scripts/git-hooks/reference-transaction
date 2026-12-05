@@ -21,9 +21,18 @@ stop() {
 # 戻る（内容は移る先に残る）。切り替え前の状態を hook に渡す仕組みが git にできたら見直す。
 restore() {
   from=$1
-  # --orphan の移る先はまだ無く、git は作業ツリーを空にしている。
-  git rev-parse -q --verify "$from^{commit}" >/dev/null || from=$(git hash-object -t tree /dev/null)
-  # checkout -m が衝突や手元の変更を残すと read-tree は断る。利用者が片づけるしかないので知らせる。
+  if ! git rev-parse -q --verify "$from^{commit}" >/dev/null; then
+    # --orphan の移る先はまだ無い。switch --orphan はインデックスを空にし、checkout --orphan は始点の内容を残す。
+    # 始点は hook に渡らず、手元の変更と見分けられないので、空でなければ戻さずに知らせる。
+    if [ -n "$(git ls-files | head -n 1)" ]; then
+      git diff --quiet HEAD 2>/dev/null ||
+        echo "--orphan の始点の内容か手元の変更が、main と違う path に残っています。git status で確かめ、手元の変更でない path は git checkout HEAD -- <path> で main の内容へ戻してください（main に無い path は git rm で消してください）。" >&2
+      return
+    fi
+    from=$(git hash-object -t tree /dev/null)
+  fi
+  # 切り替えで書き換わった path に衝突や手元の変更が重なると（checkout -m など）、read-tree は断る。
+  # 利用者が片づけるしかないので知らせる。
   git read-tree -m -u "$from" HEAD 2>/dev/null ||
     echo "HEAD は main ですが、衝突か手元の変更がある path があるので、作業ツリーを main の内容に戻せませんでした。手元の変更を残したい path は先に写しを取り、衝突を解いてから git checkout HEAD -- <path> で main の内容へ戻してください（main と違う path は git status で分かります）。" >&2
 }

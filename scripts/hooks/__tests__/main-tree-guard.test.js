@@ -84,7 +84,7 @@ for (const args of [
     assert.notEqual(r.status, 0);
     assert.match(r.stderr, /git worktree add/);
     assert.doesNotMatch(r.stderr, /rebase --quit/);
-    assert.doesNotMatch(r.stderr, /戻せませんでした/);
+    assert.doesNotMatch(r.stderr, /戻せませんでした|--orphan の始点/);
     assert.equal(head(dir), 'refs/heads/main');
     assert.equal(rebasing(dir), false);
     assert.equal(git(dir, 'status', '--porcelain', '--untracked-files=no'), '');
@@ -155,6 +155,27 @@ test('keeps staged and unstaged changes to one path and restores the other paths
   assert.equal(git(dir, 'status', '--porcelain', '--untracked-files=no'), 'MM keep.txt');
   assert.equal(git(dir, 'show', ':keep.txt'), 'base\nstaged');
   assert.equal(fs.readFileSync(path.join(dir, 'keep.txt'), 'utf8'), 'base\nstaged\nunstaged\n');
+});
+
+test('keeps local changes without a false restore failure when it blocks checkout --orphan', () => {
+  const dir = clone();
+  fs.appendFileSync(path.join(dir, 'keep.txt'), 'staged\n');
+  git(dir, 'add', 'keep.txt');
+  const r = run(dir, 'checkout', '--orphan', 'o');
+  assert.match(r.stderr, /git worktree add/);
+  assert.doesNotMatch(r.stderr, /戻せませんでした/);
+  assert.equal(head(dir), 'refs/heads/main');
+  assert.equal(git(dir, 'status', '--porcelain', '--untracked-files=no'), 'M  keep.txt');
+  assert.equal(fs.readFileSync(path.join(dir, 'keep.txt'), 'utf8'), 'base\nstaged\n');
+});
+
+test('points to the paths left from the start point when it blocks checkout --orphan with a start point', () => {
+  const dir = clone();
+  const r = run(dir, 'checkout', '--orphan', 'o', 'topic');
+  assert.match(r.stderr, /git worktree add/);
+  assert.match(r.stderr, /--orphan の始点/);
+  assert.doesNotMatch(r.stderr, /戻せませんでした/);
+  assert.equal(head(dir), 'refs/heads/main');
 });
 
 test('asks to save local edits when checkout -m merged them cleanly and the restore cannot run', () => {
