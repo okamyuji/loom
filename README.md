@@ -166,7 +166,7 @@ hookとスクリプトが呼び出すツールです。更新はインストー�
 
 ## loom自体の更新
 
-loomの読み込み元のcloneは常にmainブランチを使います。どのセッションもこのcloneの`rules/`を規約として読み、hookもこのcloneから直接動かすためです。セッションを始めるたびに、`install-main-tree-guard.js`が`scripts/git-hooks/reference-transaction`をこのcloneのhookの置き場（既定は`.git/hooks`、`core.hooksPath`があればその場所）へ複製します。このgitのhookはcloneのHEADをmainから動かす更新（checkout、switch、別のブランチへのrebase、`--orphan`、`branch -m`など）と、mainブランチの削除を止めます。書き換わりかけたファイルは止めた直後にmainの内容へ戻し、未コミットの変更はそのまま残す作りです。`git checkout -m`で衝突が残ったときは戻せないので、hookが戻し方を表示します。途中で止まったrebaseは`git rebase --quit`で片づけてください。置き場に別のhookがあるときと、置き場がリポジトリの外にあるときは、何も置かずに知らせます。`git -c core.hooksPath=…`のようにhookの置き場を変えて打つコマンドは、この守りを通りません。`git worktree add`で作った別の作業ツリーは対象外なので、loomを変更するときはそこで作業してください。更新するときは次のコマンドを実行します。
+loomの読み込み元のcloneは常にmainブランチを使います。どのセッションもこのcloneの`rules/`を規約として読み、hookもこのcloneから直接動かすためです。セッションを始めるたびに、`install-main-tree-guard.js`が`scripts/git-hooks/reference-transaction`をこのcloneのhookの置き場（既定は`.git/hooks`、`core.hooksPath`があればその場所）へ複製します。このgitのhookはcloneのHEADをmainから動かす更新（checkout、switch、別のブランチへのrebase、`--orphan`、`branch -m`など）と、mainブランチの削除を止めます。書き換わりかけたファイルは止める前にmainの内容へ戻し、未コミットの変更はそのまま残す作りです。`git checkout -m`のあとに衝突か未コミットの変更が残った場合、hookはファイルを戻さずに戻し方を表示します。HEADの更新がhookを通るのはgit 2.46からなので、それより古いgitでは何も置かずに知らせます。途中で止まったrebaseは`git rebase --quit`で片づけてください。置き場に別のhookがあるときと、置き場がリポジトリの外にあるときは、何も置かずに知らせます。`git -c core.hooksPath=…`のようにhookの置き場を変えて打つコマンドは、この守りを通りません。`git worktree add`で作った別の作業ツリーは対象外なので、loomを変更するときはそこで作業してください。更新するときは次のコマンドを実行します。
 
 ```text
 git -C ~/devs/claude/loom pull --ff-only

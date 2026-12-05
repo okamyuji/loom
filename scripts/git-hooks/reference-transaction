@@ -4,26 +4,8 @@
 # コマンドの書き方によらず、git が ref を書き換える直前（prepared）に判定する。
 # install-main-tree-guard.js が .git/hooks へ複製する。リンクにすると、hook のファイルを
 # 持たない先への checkout が HEAD より先にファイルを消し、hook が呼ばれない。
-case "$1" in prepared|aborted) ;; *) exit 0 ;; esac
+[ "$1" = prepared ] || exit 0
 common=$(cd "$(git rev-parse --git-common-dir)" && pwd -P) || exit 0
-mark="$common/loom-main-guard-target"
-zero=0000000000000000000000000000000000000000
-
-if [ "$1" = aborted ]; then
-  # checkout は HEAD より先にファイルとインデックスを書き換えるので、止めた後に main の内容へ戻す。
-  # 2つの木の read-tree は checkout と同じく、未コミットの変更を残す。
-  # githooks(5) は prepared で止めた取引に aborted を呼ばないと書くが、git 2.54 は呼ぶ。この挙動に頼る。
-  [ -f "$mark" ] || exit 0
-  from=$(cat "$mark")
-  rm -f "$mark"
-  from=${from#ref:}
-  # --orphan の移る先はまだ無く、git は作業ツリーを空にしている。
-  git rev-parse -q --verify "$from^{commit}" >/dev/null || from=$(git hash-object -t tree /dev/null)
-  # checkout -m が衝突を残すと read-tree は断る。衝突は利用者が解くしかないので、戻し方を知らせる。
-  git read-tree -m -u "$from" HEAD 2>/dev/null ||
-    echo "HEAD は main ですが、衝突した path があるので作業ツリーを main の内容に戻せませんでした。衝突していない path は git checkout HEAD -- <path> で戻してください（main と違う path は git status で分かります）。" >&2
-  exit 0
-fi
 
 stop() {
   echo "loom の本体の作業ツリーは main のままにします（$1更新を止めました）。別のブランチは git worktree add で作った作業ツリーで扱ってください。" >&2
@@ -33,8 +15,23 @@ stop() {
   exit 1
 }
 
+# checkout は HEAD より先にファイルとインデックスを書き換えるので、止める前に main の内容へ戻す。
+# 2つの木の read-tree は checkout と同じく、移る先と違う未コミットの変更を残す。
+# shortcut: 移る先と同じ内容をステージした path は、checkout が書いたものと見分けられず main の版に
+# 戻る（内容は移る先に残る）。切り替え前の状態を hook に渡す仕組みが git にできたら見直す。
+restore() {
+  from=$1
+  # --orphan の移る先はまだ無く、git は作業ツリーを空にしている。
+  git rev-parse -q --verify "$from^{commit}" >/dev/null || from=$(git hash-object -t tree /dev/null)
+  # checkout -m が衝突や手元の変更を残すと read-tree は断る。利用者が片づけるしかないので知らせる。
+  git read-tree -m -u "$from" HEAD 2>/dev/null ||
+    echo "HEAD は main ですが、衝突か手元の変更がある path があるので、作業ツリーを main の内容に戻せませんでした。手元の変更を残したい path は先に写しを取り、衝突を解いてから git checkout HEAD -- <path> で main の内容へ戻してください（main と違う path は git status で分かります）。" >&2
+}
+
 while read -r old new ref; do
-  if [ "$ref" = refs/heads/main ] && [ "$new" = "$zero" ]; then
+  # null の値は 0 だけの並び。桁数は repo のハッシュ（SHA-1 は40、SHA-256 は64）で変わる。
+  case "$new" in *[!0]*) deleting= ;; *) deleting=1 ;; esac
+  if [ "$ref" = refs/heads/main ] && [ -n "$deleting" ]; then
     # pack-refs（gc）は packed-refs に書いた後、同じ値の loose ref を消す。本当の削除は packed-refs 側の
     # 行も古い値 0 で流すので、この照合に当たらず止まる。
     grep -qx "$old refs/heads/main" "$common/packed-refs" 2>/dev/null && continue
@@ -55,7 +52,7 @@ while read -r old new ref; do
       done
       what="HEAD を main から外す" ;;
   esac
-  echo "$new" > "$mark"
+  restore "${new#ref:}"
   stop "$what"
 done
 exit 0

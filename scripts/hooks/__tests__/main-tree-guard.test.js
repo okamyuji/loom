@@ -141,7 +141,46 @@ test('keeps uncommitted changes when it blocks a branch switch', () => {
   assert.equal(git(dir, 'status', '--porcelain', '--untracked-files=no'), 'M keep.txt');
   assert.equal(fs.readFileSync(path.join(dir, 'keep.txt'), 'utf8'), 'base\nlocal\n');
   assert.ok(fs.existsSync(path.join(dir, 'rules', 'a.md')));
-  assert.equal(fs.existsSync(path.join(dir, '.git', 'loom-main-guard-target')), false);
+});
+
+test('keeps staged and unstaged changes to one path and restores the other paths when it blocks a branch switch', () => {
+  const dir = clone();
+  fs.appendFileSync(path.join(dir, 'keep.txt'), 'staged\n');
+  git(dir, 'add', 'keep.txt');
+  fs.appendFileSync(path.join(dir, 'keep.txt'), 'unstaged\n');
+  const r = run(dir, 'switch', 'topic');
+  assert.match(r.stderr, /git worktree add/);
+  assert.doesNotMatch(r.stderr, /戻せませんでした/);
+  assert.equal(head(dir), 'refs/heads/main');
+  assert.equal(git(dir, 'status', '--porcelain', '--untracked-files=no'), 'MM keep.txt');
+  assert.equal(git(dir, 'show', ':keep.txt'), 'base\nstaged');
+  assert.equal(fs.readFileSync(path.join(dir, 'keep.txt'), 'utf8'), 'base\nstaged\nunstaged\n');
+});
+
+test('asks to save local edits when checkout -m merged them cleanly and the restore cannot run', () => {
+  const dir = clone();
+  // topic は末尾に行を足し、手元は先頭を書き換える。衝突しないが、書き換わった path が残る。
+  fs.writeFileSync(path.join(dir, 'conflict.txt'), 'local\n');
+  const r = run(dir, 'checkout', '-m', 'topic');
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /写しを取り/);
+  assert.equal(head(dir), 'refs/heads/main');
+});
+
+test('blocks deleting main in a SHA-256 repository, whose null value has 64 zeros', () => {
+  const o = path.join(root, `origin256-${n++}`);
+  git(root, 'init', '-q', '-b', 'main', '--object-format=sha256', o);
+  fs.mkdirSync(path.join(o, 'scripts', 'git-hooks'), { recursive: true });
+  fs.copyFileSync(HOOK, path.join(o, 'scripts', 'git-hooks', 'reference-transaction'));
+  git(o, 'add', '.');
+  git(o, 'commit', '-q', '-m', 'hook');
+  assert.equal(install(o).status, 0);
+  const wt = path.join(root, `wt${n++}`);
+  git(o, 'worktree', 'add', '-q', '-b', 'side', wt);
+  const r = run(wt, 'branch', '-m', 'main', 'renamed');
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /main ブランチを消す/);
+  assert.equal(head(o), 'refs/heads/main');
 });
 
 test('reports how to recover when checkout -m leaves conflicts it cannot undo', () => {
@@ -253,9 +292,51 @@ test('install copies the hook as an executable file and is idempotent', () => {
   assert.equal(fs.lstatSync(file).isSymbolicLink(), false);
   assert.equal(fs.readFileSync(file, 'utf8'), fs.readFileSync(HOOK, 'utf8'));
   assert.ok(fs.statSync(file).mode & 0o100);
+  const before = fs.statSync(file);
   const r = install(dir);
   assert.equal(r.status, 0);
   assert.equal(r.stderr, '');
+  // 同じ内容なら書き換えない。書き換え中に別のセッションの git が hook を起こすと失敗するため。
+  assert.equal(fs.statSync(file).ino, before.ino);
+  assert.equal(fs.statSync(file).mtimeMs, before.mtimeMs);
+});
+
+// git version の出力だけを差し替えた git で install を流す。
+function installWithGitVersion(dir, version) {
+  const bin = fs.mkdtempSync(path.join(root, 'fakegit-'));
+  const real = spawnSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).stdout.trim();
+  fs.writeFileSync(path.join(bin, 'git'), `#!/bin/sh\n[ "$3" = version ] && { echo "git version ${version}"; exit 0; }\nexec "${real}" "$@"\n`, { mode: 0o755 });
+  return install(dir, { PATH: `${bin}:${process.env.PATH}` });
+}
+
+for (const version of ['2.39.5', '1.99.0', 'unknown']) {
+  test(`install refuses git version ${version}, which is older than 2.46 or unreadable, whose HEAD updates skip the hook`, () => {
+    const dir = bareClone();
+    const r = installWithGitVersion(dir, version);
+    assert.equal(r.status, 0);
+    assert.match(r.stderr, /2\.46 より古い/);
+    assert.equal(fs.existsSync(installed(dir)), false);
+  });
+}
+
+for (const version of ['2.46.0', '3.0.0']) {
+  test(`install accepts git version ${version}`, () => {
+    const dir = bareClone();
+    const r = installWithGitVersion(dir, version);
+    assert.equal(r.stderr, '');
+    assert.equal(fs.readFileSync(installed(dir), 'utf8'), fs.readFileSync(HOOK, 'utf8'));
+  });
+}
+
+test('install refuses a repository-local hook directory that is a link to a shared directory', () => {
+  const dir = bareClone();
+  const shared = fs.mkdtempSync(path.join(root, 'shared-'));
+  fs.symlinkSync(shared, path.join(dir, 'myhooks'));
+  git(dir, 'config', 'core.hooksPath', 'myhooks');
+  const r = install(dir);
+  assert.equal(r.status, 0);
+  assert.match(r.stderr, /リポジトリの外/);
+  assert.deepEqual(fs.readdirSync(shared), []);
 });
 
 test('install replaces an older copy of its own hook', () => {
@@ -267,6 +348,7 @@ test('install replaces an older copy of its own hook', () => {
   assert.equal(r.stderr, '');
   assert.equal(fs.readFileSync(installed(dir), 'utf8'), fs.readFileSync(HOOK, 'utf8'));
   assert.ok(fs.statSync(installed(dir)).mode & 0o100);
+  assert.deepEqual(fs.readdirSync(path.dirname(installed(dir))).filter((f) => f.endsWith('.tmp')), []);
 });
 
 test('install leaves a hook it did not create untouched', () => {
