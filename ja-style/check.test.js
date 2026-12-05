@@ -355,3 +355,51 @@ test('stop: re-check limits git-tracked files to lines changed since HEAD', asyn
     assert.equal(c.runStop({ cwd: root, session_id: sessionId }).decision, 'block');
   });
 });
+
+// stdin を開いたままにして、手で呼んだときに入力待ちで止まらないかを見る。
+function runWithOpenStdin(args) {
+  const { spawn } = require('node:child_process');
+  return new Promise((resolve) => {
+    const p = spawn(process.execPath, [path.join(__dirname, 'check.js'), ...args], { stdio: ['pipe', 'pipe', 'pipe'] });
+    let err = '';
+    p.stderr.on('data', (d) => { err += d; });
+    const timer = setTimeout(() => { p.kill(); resolve({ hung: true, err }); }, 3000);
+    p.on('exit', (code) => { clearTimeout(timer); resolve({ hung: false, code, err }); });
+  });
+}
+
+test('unknown mode exits with usage instead of waiting on stdin', async () => {
+  const r = await runWithOpenStdin(['doc.md']);
+  assert.equal(r.hung, false);
+  assert.equal(r.code, 2);
+  assert.match(r.err, /usage: ja-style-check scan/);
+});
+
+test('a name inherited from Object.prototype is not taken as a mode', async () => {
+  const r = await runWithOpenStdin(['toString']);
+  assert.equal(r.hung, false);
+  assert.equal(r.code, 2);
+});
+
+test('each CLI mode reaches its own handler through the command line', () => {
+  const { spawnSync } = require('node:child_process');
+  const run = (...args) => spawnSync(process.execPath, [path.join(__dirname, 'check.js'), ...args], { input: '', encoding: 'utf8' });
+  assert.match(run('set-severity').stderr, /usage: check\.js set-severity/);
+  assert.match(run('stats', '--days', '1').stdout, /^ja-style detections/);
+  assert.match(run('scan', path.join(os.tmpdir(), 'jastyle-no-such-file.md')).stderr, /cannot read/);
+});
+
+test('hook modes still read the JSON on stdin', () => {
+  const { spawnSync } = require('node:child_process');
+  for (const mode of ['post', 'stop', 'session-start']) {
+    const r = spawnSync(process.execPath, [path.join(__dirname, 'check.js'), mode], { input: '{}', encoding: 'utf8' });
+    assert.equal(r.status, 0, mode);
+    assert.doesNotMatch(r.stderr, /usage/, mode);
+  }
+});
+
+test('no mode exits with usage instead of waiting on stdin', async () => {
+  const r = await runWithOpenStdin([]);
+  assert.equal(r.hung, false);
+  assert.equal(r.code, 2);
+});

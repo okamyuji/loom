@@ -252,6 +252,7 @@ function message(root, reason) {
     `  リポジトリに書く: ${SBX_CMD} -w <リポジトリの中のディレクトリ> '<cmd>'`,
     '書けるのは -w のリポジトリ、settings.json の allowWrite（キャッシュとツールの置き場）、$TMPDIR だけです。ホームのほかの場所はEditとWriteの道具で書きます。',
     "引用符の中に ' 、$( ) 、バッククォートは書けません。要るときはWriteの道具でスクリプトをファイルに書き、'zsh <ファイル>' を渡してください。-w の場所は ~/... か絶対パスで、変数やグロブを使わずに書きます。",
+    'remote は https:// で付けます（サンドボックスの中の ssh は github.com の名前を引けず、鍵も読めません）。.git/config は Bash から書けないので、Edit の道具で直します。',
   ].join('\n');
 }
 

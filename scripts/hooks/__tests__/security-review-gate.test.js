@@ -72,7 +72,7 @@ function transcript(prompt, asArray = false) {
   fs.writeFileSync(file, `${JSON.stringify({ type: 'user', message: { role: 'user', content } })}\n`);
   return file;
 }
-const reviewed = (repo, session = 's1', type = 'security-reviewer', prompt = 'review') => ({
+const reviewed = (repo, session = 's1', type = 'security-reviewer', prompt = `対象: ${repo}`) => ({
   session_id: session,
   cwd: repo,
   hook_event_name: 'SubagentStop',
@@ -86,6 +86,7 @@ test('blocks git push of unreviewed code changes and names security-reviewer', (
   const r = run('gate', push(repo), home);
   assert.equal(r.status, 2);
   assert.match(r.stderr, /security-reviewer/);
+  assert.ok(r.stderr.includes(`依頼文の最初の行に \`対象: ${fs.realpathSync(repo)}\``), r.stderr);
 });
 
 test('allows git push after security-reviewer ran in the same session', () => {
@@ -276,33 +277,74 @@ test('falls back to cwd when -C holds an unexpanded variable', () => {
   assert.equal(run('gate', push(repo, 's1', 'git -C "$REPO" push'), home).status, 2);
 });
 
-test('marks the repo named by a file path in the prompt when cwd is elsewhere', () => {
+test('marks the repo the first line names as 対象, even when cwd is elsewhere', () => {
+  const forms = [(r) => `対象: ${r}`, (r) => `対象:${r}`, (r) => `対象：${r}  `, (r) => `  対象: ${path.join(r, 'src/app.js')}`];
+  for (const form of forms) {
+    const { repo, home } = setup();
+    commitFile(repo, 'src/app.js');
+    run('mark', reviewed(os.tmpdir(), 's1', 'security-reviewer', `${form(repo)}\n点検してください。`), home);
+    assert.equal(run('gate', push(repo), home).status, 0, form(repo));
+  }
+});
+
+test('marks only the 対象 repo, not the cwd repo or repos cited later', () => {
+  const { repo, home } = setup();
+  const { repo: cwdRepo } = setup();
+  const { repo: other } = setup();
+  for (const r of [repo, cwdRepo, other]) commitFile(r, 'src/app.js');
+  run('mark', reviewed(cwdRepo, 's1', 'security-reviewer', `対象: ${repo}\n参考 ${other} の書き方に合わせる`), home);
+  assert.equal(run('gate', push(repo), home).status, 0);
+  assert.equal(run('gate', push(cwdRepo), home).status, 2);
+  assert.equal(run('gate', push(other), home).status, 2);
+});
+
+test('marks nothing when the first line is not a readable 対象 line', () => {
+  const { repo, home } = setup();
+  const { repo: cwdRepo } = setup();
+  commitFile(repo, 'src/app.js');
+  commitFile(cwdRepo, 'src/app.js');
+  const prompts = [
+    `review ${repo}`,
+    `対象 ${repo}`,
+    `点検してください。\n対象: ${repo}`,
+    `対象: ~/${path.relative(home, repo)}`,
+    '対象: /no/such/repo',
+    `対象: ${repo} と ${cwdRepo}`,
+    `参考 対象: ${repo}`,
+    '対象: .',
+    'review',
+  ];
+  for (const prompt of prompts) {
+    run('mark', reviewed(cwdRepo, 's1', 'security-reviewer', prompt), home);
+    assert.equal(run('gate', push(repo), home).status, 2, prompt);
+    assert.equal(run('gate', push(cwdRepo), home).status, 2, prompt);
+  }
+  assert.equal(fs.existsSync(path.join(home, '.claude', 'state', 'security-review')), false);
+});
+
+test('reads a 対象 line with a long run of spaces in linear time', () => {
   const { repo, home } = setup();
   commitFile(repo, 'src/app.js');
-  run('mark', reviewed(os.tmpdir(), 's1', 'security-reviewer', `review ${path.join(repo, 'src/app.js')} please`), home);
+  const start = Date.now();
+  run('mark', reviewed(os.tmpdir(), 's1', 'security-reviewer', `対象: /${' '.repeat(100000)}x`), home);
+  assert.ok(Date.now() - start < 3000, `${Date.now() - start} ms`);
+  run('mark', reviewed(os.tmpdir(), 's1', 'security-reviewer', `対象: ${repo}${' '.repeat(100000)}`), home);
   assert.equal(run('gate', push(repo), home).status, 0);
 });
 
-test('reads the prompt when the transcript stores content as text blocks', () => {
+test('reads the 対象 line when the transcript stores content as text blocks', () => {
   const { repo, home } = setup();
   commitFile(repo, 'src/app.js');
-  const input = { ...reviewed(os.tmpdir()), agent_transcript_path: transcript(`review ${repo}`, true) };
+  const input = { ...reviewed(os.tmpdir()), agent_transcript_path: transcript(`対象: ${repo}`, true) };
   run('mark', input, home);
   assert.equal(run('gate', push(repo), home).status, 0);
 });
 
-test('ignores paths in context injected after the prompt', () => {
-  const { repo, home } = setup();
-  commitFile(repo, 'src/app.js');
-  run('mark', reviewed(os.tmpdir(), 's1', 'security-reviewer', `review something\n<context>\nsee ${repo}\n</context>`), home);
-  assert.equal(run('gate', push(repo), home).status, 2);
-});
-
-test('still marks the cwd repo when the transcript is unreadable', () => {
+test('marks nothing when the transcript is unreadable', () => {
   const { repo, home } = setup();
   commitFile(repo, 'src/app.js');
   run('mark', { ...reviewed(repo), agent_transcript_path: path.join(os.tmpdir(), 'missing-secgate.jsonl') }, home);
-  assert.equal(run('gate', push(repo), home).status, 0);
+  assert.equal(run('gate', push(repo), home).status, 2);
 });
 
 test('launching the agent does not count as a review until it stops', () => {

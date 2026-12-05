@@ -512,10 +512,12 @@ function runScan(args) {
 
 async function main() {
   const [mode, ...rest] = process.argv.slice(2);
-  if (mode === 'add') process.exit(runAdd(parseArgs(rest)));
-  if (mode === 'set-severity') process.exit(runSetSeverity(parseArgs(rest)));
-  if (mode === 'stats') process.exit(runStats(parseArgs(rest)));
-  if (mode === 'scan') process.exit(runScan(parseArgs(rest)));
+  const cli = { add: runAdd, 'set-severity': runSetSeverity, stats: runStats, scan: runScan };
+  if (Object.hasOwn(cli, mode)) process.exit(cli[mode](parseArgs(rest)));
+  if (!['post', 'stop', 'session-start'].includes(mode)) {
+    console.error('usage: ja-style-check scan <file>... | add | set-severity | stats  (post / stop / session-start は hook 用で stdin の JSON を読む)');
+    process.exit(2);
+  }
 
   const raw = await readStdin();
   if (process.env.JA_STYLE_DISABLE === '1') process.exit(0);

@@ -22,6 +22,7 @@ const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
 const { stateDir } = require('./lib/state-dir');
+const { pathsIn } = require('./lib/prompt-paths');
 
 const MODE = process.argv[2] || 'check';
 const DEFAULT_BUDGET = Number(process.env.CLAUDE_REVIEW_ROUND_BUDGET) || 5;
@@ -33,7 +34,6 @@ const TASK_MAX_ROUNDS = 5;
 const ROUNDS_PER_PLAN_TASK = 2;
 const PLAN_EXTRA_ROUNDS = 3;
 const PLAN_NAME = /(?:docs\/superpowers\/plans\/([\w.-]+)\.md|\.superpowers\/sdd\/([\w.-]+)\/)/;
-const HOME = process.env.HOME || '/tmp';
 const STATE_DIR = stateDir('review-rounds');
 
 const REVIEW_WORDS =
@@ -55,7 +55,6 @@ const CODE_TARGET =
   /git\s+diff|review-package|\.(rs|js|mjs|cjs|ts|tsx|jsx|py|go|rb|java|kt|kts|swift|c|cc|cpp|h|hpp|cs|dart|lua|php|pl|sh|sql)\b/;
 const isCodeReview = (ti, text) =>
   CODE_REVIEWER.test(String(ti.subagent_type || '')) || CODE_TARGET.test(text);
-const MAX_PATH_CANDIDATES = 50;
 
 const gitToplevel = (p) => {
   let dir = p;
@@ -73,14 +72,6 @@ const gitToplevel = (p) => {
   });
   return r.status === 0 ? r.stdout.trim() : null;
 };
-
-// 日本語の依頼文では「/repo（説明）」「/repo、」のようにパスの直後に全角の記号が続く。
-// それをパスの一部として読むと、実在しないパスになりリポジトリを決められない。
-const pathsIn = (text) =>
-  (String(text).match(/(?:~|\/)[^\s'"`;&|()<>（）「」『』【】、。，：；！？]+/g) || [])
-    .map((p) => (p.startsWith('~') ? path.join(HOME, p.slice(1)) : p))
-    .filter((p) => p.length > 1)
-    .slice(0, MAX_PATH_CANDIDATES);
 
 // 候補のパスが属するリポジトリを重複なく返す。1つも無ければ cwd のリポジトリ、それも無ければ [null]。
 const resolveRepos = (candidates, cwd) => {
