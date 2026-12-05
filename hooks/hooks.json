@@ -58,11 +58,6 @@
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/hooks/sbx-unwrap-run.js\" \"${CLAUDE_PLUGIN_ROOT}/scripts/hooks/security-review-gate.js\" gate",
             "timeout": 10
-          },
-          {
-            "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/hooks/sbx-unwrap-run.js\" \"${CLAUDE_PLUGIN_ROOT}/scripts/hooks/loom-main-tree-gate.js\"",
-            "timeout": 10
           }
         ]
       },
@@ -145,6 +140,11 @@
           {
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/ja-style/check.js\" session-start",
+            "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/hooks/install-main-tree-guard.js\"",
             "timeout": 5
           }
         ]
