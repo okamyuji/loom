@@ -33,6 +33,13 @@ test('prettier と typescript-eslint も止める', () => {
   assert.equal(runHook('bun add -d @typescript-eslint/parser', dir).status, 2);
 });
 
+test('引用符で包んだコマンドの中で足す形も止める', () => {
+  const dir = project({});
+  assert.equal(runHook(`sbx -w ${dir} 'pnpm add -D eslint'`, dir).status, 2);
+  assert.equal(runHook('sbx "npm i prettier"', dir).status, 2);
+  assert.equal(runHook(`bash -c 'pnpm add -D oxlint'`, dir).status, 0);
+});
+
 test('eslint の設定を作るコマンドも止める', () => {
   const dir = project({});
   assert.equal(runHook('npm init @eslint/config@latest', dir).status, 2);
