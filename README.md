@@ -166,7 +166,7 @@ hookとスクリプトが呼び出すツールです。更新はインストー�
 
 ## loom自体の更新
 
-loomの読み込み元のcloneは常にmainブランチを使います。更新するときは次のコマンドを実行します。
+loomの読み込み元のcloneは常にmainブランチを使います。どのセッションもこのcloneの`rules/`を規約として読むためです。`loom-main-tree-gate.js`は、このcloneでmain以外へブランチを切り替える操作と、main以外を開いたままのcommitを止めます。loomを変更するときは、`git worktree add`で作った別の作業ツリーで作業してください。更新するときは次のコマンドを実行します。
 
 ```text
 git -C ~/devs/claude/loom pull --ff-only

@@ -19,6 +19,7 @@ const EXPECTED = [
   { event: 'PreToolUse', matcher: 'Bash', runner: 'node', unwrap: true, script: h('block-no-verify-precise.js') },
   { event: 'PreToolUse', matcher: 'Bash', runner: 'node', unwrap: true, script: h('ponytail-review-gate.js'), args: 'gate', timeout: 10 },
   { event: 'PreToolUse', matcher: 'Bash', runner: 'node', unwrap: true, script: h('security-review-gate.js'), args: 'gate', timeout: 10 },
+  { event: 'PreToolUse', matcher: 'Bash', runner: 'node', unwrap: true, script: h('loom-main-tree-gate.js'), timeout: 10 },
   { event: 'PreToolUse', matcher: 'Bash', runner: 'node', unwrap: true, script: h('slop-gate.js'), timeout: 120 },
   { event: 'PreToolUse', matcher: 'Bash|Agent|Task|Monitor', runner: 'node', script: h('japanese-description-gate.js') },
   { event: 'PreToolUse', matcher: 'Bash', runner: 'node', unwrap: true, script: h('gitleaks-push-gate.js'), timeout: 120, statusMessage: 'push前の秘密情報検査' },
