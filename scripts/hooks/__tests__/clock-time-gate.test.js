@@ -6,7 +6,7 @@ const { spawnSync } = require('node:child_process');
 const path = require('node:path');
 
 const SCRIPT = path.join(__dirname, '..', 'clock-time-gate.js');
-const { judge } = require(SCRIPT);
+const { judge, findUtc } = require(SCRIPT);
 
 const at = (h, m) => h * 60 + m;
 
@@ -58,6 +58,51 @@ test('hook は今に近い時刻の応答を通す', () => {
   const t = `${soon.getUTCHours()}:${String(soon.getUTCMinutes()).padStart(2, '0')}`;
   const r = spawnSync(process.execPath, [SCRIPT], {
     input: JSON.stringify({ last_assistant_message: `待ち 修正（${t} ごろ終了の見込み）。` }),
+    encoding: 'utf8',
+  });
+  assert.equal(r.status, 0);
+  assert.equal(r.stdout, '');
+});
+
+test('地の文の ISO 形式の UTC 時刻を見つける', () => {
+  assert.equal(findUtc('CI は 2026-12-05T01:23:45Z に落ちました。'), '2026-12-05T01:23:45Z');
+  assert.equal(findUtc('起動は 2026-12-05 01:23Z です。'), '2026-12-05 01:23Z');
+  assert.equal(findUtc('ログは 2026-12-05T01:23:45.123Z の行です。'), '2026-12-05T01:23:45.123Z');
+});
+
+test('地の文の「UTC」付きの時刻を見つける', () => {
+  assert.equal(findUtc('cron は 10:00 UTC に動きます。'), '10:00 UTC');
+  assert.equal(findUtc('cron は UTC 10:00 に動きます。'), 'UTC 10:00');
+  assert.equal(findUtc('cron は 10:00(UTC) に動きます。'), '10:00(UTC)');
+  assert.equal(findUtc('枠は 9:05 UTC に戻ります。'), '9:05 UTC');
+  assert.equal(findUtc('枠は UTC 9:05 に戻ります。'), 'UTC 9:05');
+});
+
+test('JST の時刻と、時刻を伴わない UTC の語は止めない', () => {
+  assert.equal(findUtc('10:23 JST に終わりました。2026-12-05T10:23+09:00 の記録です。'), null);
+  assert.equal(findUtc('ログの時刻は UTC で残ります。'), null);
+});
+
+test('コードの中の UTC 時刻は引用として見ない', () => {
+  assert.equal(findUtc('値は `2026-12-05T01:23:45Z` です。'), null);
+  assert.equal(findUtc('```\nts=2026-12-05T01:23:45Z\n10:00 UTC\n```\n終わりました。'), null);
+});
+
+test('hook は地の文の UTC 時刻を JST に直すよう止める', () => {
+  const r = spawnSync(process.execPath, [SCRIPT], {
+    input: JSON.stringify({ last_assistant_message: 'CI は 2026-12-05T01:23:45Z に落ちました。' }),
+    encoding: 'utf8',
+  });
+  assert.equal(r.status, 0);
+  const out = JSON.parse(r.stdout);
+  assert.equal(out.decision, 'block');
+  assert.match(out.reason, /2026-12-05T01:23:45Z/);
+  assert.match(out.reason, /JST/);
+});
+
+test('hook は2回目の停止（stop_hook_active）では UTC 時刻でも止めない', () => {
+  const r = spawnSync(process.execPath, [SCRIPT], {
+    input: JSON.stringify({ stop_hook_active: true, last_assistant_message: '2026-12-05T01:23:45Z' }),
     encoding: 'utf8',
   });
   assert.equal(r.status, 0);
