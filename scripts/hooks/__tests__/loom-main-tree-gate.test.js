@@ -37,10 +37,12 @@ git(loom, 'worktree', 'add', '-q', '-b', 'feature', wt);
 const plain = fs.mkdtempSync(path.join(os.tmpdir(), 'loom-main-tree-plain-'));
 process.on('exit', () => fs.rmSync(plain, { recursive: true, force: true }));
 
+// `~` を一時ディレクトリに向け、`git -C ~/loom` の形を本物の HOME に触れずに試す。
 function run(command, cwd) {
   return spawnSync(process.execPath, [SCRIPT], {
     input: JSON.stringify({ tool_input: { command }, cwd }),
     encoding: 'utf8',
+    env: { ...process.env, HOME: root },
   });
 }
 const blocked = (command, cwd) => {
@@ -64,6 +66,54 @@ test('loom の本体の作業ツリーで別のブランチへ切り替える操
   blocked(`git -C ${loom} switch feature-x`, plain);
 });
 
+test('-C の値が ~、相対、引用符つきでも、cd で入っても、本体の作業ツリーへの切り替えを止める', () => {
+  blocked('git -C ~/loom switch -c x1', plain);
+  blocked(`cd ${loom} && git switch -c x2`, plain);
+  blocked(`git -C "${loom}" switch -c x3`, plain);
+  blocked(`git -C '${loom}' switch -c x3`, plain);
+  blocked('git -C ../loom switch -c x4', other);
+  blocked(`pushd ${loom} && git checkout -b x5`, plain);
+  blocked('git switch main && git switch feature', loom);
+  blocked(`git -C ${loom} switch main; git -C ${loom} switch feature`, plain);
+});
+
+test('worktree やほかの repo への、形の読めない切り替えは通す', () => {
+  passes('git -C ~/loom-wt switch -c y1', plain);
+  passes(`cd ${wt} && git switch -c y2`, plain);
+  passes(`git -C "${other}" switch -c y3`, plain);
+});
+
+test('main を先に書いても、ブランチを作る旗や -- の後ろが空なら止める', () => {
+  blocked('git checkout feature --', loom);
+  blocked('git checkout main -b x6', loom);
+  blocked('git switch main -c x7', loom);
+  blocked('git switch main --detach', loom);
+  blocked('git checkout main -B x8', loom);
+  blocked('git checkout --orphan x9', loom);
+  blocked('git checkout -t origin/feature', loom);
+  blocked('git switch -f feature', loom);
+});
+
+test('main へ強制で戻す操作と、実在するファイルを戻す checkout は通す', () => {
+  passes('git switch -f main', loom);
+  passes('git switch --discard-changes main', loom);
+  passes('git checkout -f main', loom);
+  passes('git checkout -q main', loom);
+  passes('git checkout a.txt', loom);
+  passes('git checkout -f -- a.txt', loom);
+});
+
+test('ファイルと同じ名前のブランチや、無いファイルへの checkout は止める', () => {
+  blocked('git checkout no-such-file.txt', loom);
+  blocked('git switch a.txt', loom);
+  git(loom, 'branch', 'a.txt');
+  try {
+    blocked('git checkout a.txt', loom);
+  } finally {
+    git(loom, 'branch', '-D', 'a.txt');
+  }
+});
+
 test('main へ戻る切り替えと、ファイルを戻す checkout は通す', () => {
   passes('git switch main', loom);
   passes('git checkout main', loom);
@@ -83,9 +133,13 @@ test('loom の worktree、ほかの repo、git の外では止めない', () => 
 
 test('本体の作業ツリーが main 以外を開いているときの commit を止める', () => {
   passes(`git -C ${loom} commit -m x`, plain);
+  passes(`git -C ${loom} commit -m "msg x"`, plain);
+  passes('rtk git switch main', loom);
   git(loom, 'switch', '-q', '-c', 'stray');
   try {
     blocked(`git -C ${loom} commit -m x`, plain);
+    blocked(`git -C ${loom} commit -m "msg x"`, plain);
+    blocked(`cd ${loom} && git commit -m x`, plain);
     blocked('git commit -m x', loom);
     passes('git switch main', loom);
   } finally {
