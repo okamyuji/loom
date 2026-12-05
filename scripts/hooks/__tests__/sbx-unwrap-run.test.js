@@ -59,7 +59,6 @@ test('前後と語の間の空白、中身の改行を許す', () => {
   assert.equal(parsed(`\n\nnode ${SBX} 'git push'\n\n`).tool_input.command, 'git push');
 });
 
-// home-bulk-delete-gate が包む形をこの1つに限るので、ここでほどけない形はそもそも動かない。
 test('単一引用符の塊1つでない中身や、引用符を使った -w は、入力をそのまま返す', () => {
   for (const c of [
     `node ${SBX} 'git push`,

@@ -9,9 +9,9 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
-// 包む形は sbx（plugin の bin）と、従来の node ~/.claude/scripts/sbx.js の2つに限り、home-bulk-delete-gate も同じ正規表現で判定する。-w の場所は、ここで求める場所と
+// 包む形は sbx（plugin の bin）と、従来の node ~/.claude/scripts/sbx.js の2つに限る。-w の場所は、ここで求める場所と
 // シェルが展開する場所が一致するよう、~ か ~/... と、変数・グロブ・波括弧を含まない文字だけにする。
-// 中身は ' を含まない単一引用符の塊1つ。ほかの形は hook が止めるので、書き換えずに返す。
+// 中身は ' を含まない単一引用符の塊1つ。ほかの形は書き換えずに返す。
 const DIR = String.raw`~(?:\/[\w./+@%:,-]*)?|[\w./+@%:,-]+`;
 // 語と語の間は zsh が語の区切りとみなす空白とタブに限る。改行はコマンドの区切りなので前後にだけ許す。
 // \s は全角空白なども含み、シェルが動かす中身とずれる。
