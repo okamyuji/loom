@@ -90,25 +90,25 @@ function blockReason(input, m) {
   );
 }
 
-// SubagentStop の入力にプロンプトは無い。transcript 先頭の user 行から取り、後ろに注入される
-// `<...>` ブロック（別リポジトリのパスを含みうる）は除く。
-function promptOf(transcriptPath) {
+// SubagentStop の入力にプロンプトは無い。transcript 先頭の user 行から、依頼文の最初の行だけを取る。
+// 末尾の空白は先に削る（正規表現で読むと、空白の連なりの長さの2乗の時間がかかる）。
+function firstPromptLine(transcriptPath) {
   try {
     const first = JSON.parse(fs.readFileSync(transcriptPath, 'utf8').split('\n', 1)[0]);
     const c = first.message?.content;
     const text = Array.isArray(c) ? c.map((b) => b.text ?? '').join('\n') : String(c ?? '');
-    return text.split(/\n</, 1)[0];
+    return text.split('\n', 1)[0].trimEnd();
   } catch {
     return '';
   }
 }
 
 // 依頼文の最初の行 `対象: <絶対パス>`。文章からパスを推し量ると、書き方ひとつで別のリポジトリや cwd に印が付き、点検していない push が通る。
-const TARGET_LINE = /^\s*対象[:：]\s*(\/.*?)\s*$/;
+const TARGET_LINE = /^\s*対象[:：]\s*(\/.*)$/;
 
 function mark(input) {
   if (!AGENTS.has(input.agent_type)) return 0;
-  const m = TARGET_LINE.exec(promptOf(input.agent_transcript_path).split('\n', 1)[0]);
+  const m = TARGET_LINE.exec(firstPromptLine(input.agent_transcript_path));
   const root = m ? rootOf(m[1]) : null;
   if (!root) return 0;
   fs.mkdirSync(STATE_DIR, { recursive: true });

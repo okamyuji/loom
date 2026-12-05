@@ -310,6 +310,8 @@ test('marks nothing when the first line is not a readable 対象 line', () => {
     `対象: ~/${path.relative(home, repo)}`,
     '対象: /no/such/repo',
     `対象: ${repo} と ${cwdRepo}`,
+    `参考 対象: ${repo}`,
+    '対象: .',
     'review',
   ];
   for (const prompt of prompts) {
@@ -318,6 +320,16 @@ test('marks nothing when the first line is not a readable 対象 line', () => {
     assert.equal(run('gate', push(cwdRepo), home).status, 2, prompt);
   }
   assert.equal(fs.existsSync(path.join(home, '.claude', 'state', 'security-review')), false);
+});
+
+test('reads a 対象 line with a long run of spaces in linear time', () => {
+  const { repo, home } = setup();
+  commitFile(repo, 'src/app.js');
+  const start = Date.now();
+  run('mark', reviewed(os.tmpdir(), 's1', 'security-reviewer', `対象: /${' '.repeat(100000)}x`), home);
+  assert.ok(Date.now() - start < 3000, `${Date.now() - start} ms`);
+  run('mark', reviewed(os.tmpdir(), 's1', 'security-reviewer', `対象: ${repo}${' '.repeat(100000)}`), home);
+  assert.equal(run('gate', push(repo), home).status, 0);
 });
 
 test('reads the 対象 line when the transcript stores content as text blocks', () => {
