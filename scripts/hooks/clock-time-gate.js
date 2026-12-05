@@ -13,8 +13,9 @@ const PAST_SLACK = 10;
 // 待ちの目安としては長すぎる。これより先は見積もりのずれとみなす。
 const FUTURE_LIMIT = 3 * 60;
 
-const ISO_UTC = /\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?Z/;
-const LABELED_UTC = /\d{1,2}:\d{2} ?\(?UTC\)?|UTC \d{1,2}:\d{2}/;
+const ISO_UTC = /\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|\+00:?00)/;
+// 「19:00 (UTC+9)」のようにずれを添えた書き方は JST などの表記なので除く。
+const LABELED_UTC = /\d{1,2}:\d{2} ?\(?UTC(?![+-])\)?|UTC \d{1,2}:\d{2}/;
 
 function stripCode(text) {
   return text.replace(/```[\s\S]*?```/g, ' ').replace(/`[^`\n]*`/g, ' ');

@@ -83,6 +83,18 @@ test('JST の時刻と、時刻を伴わない UTC の語は止めない', () =>
   assert.equal(findUtc('ログの時刻は UTC で残ります。'), null);
 });
 
+test('UTC+9 のようにずれを添えた JST の時刻は止めない', () => {
+  assert.equal(findUtc('終了は 19:00 (UTC+9) です。'), null);
+  assert.equal(findUtc('終了は 19:00 UTC+9 です。'), null);
+  assert.equal(findUtc('枠は UTC-5 10:00 の地域です。'), null);
+  assert.equal(findUtc('会議は 10:00 UTC-5 です。'), null);
+});
+
+test('+00:00 で書いた ISO 形式の UTC 時刻も見つける', () => {
+  assert.equal(findUtc('CI は 2026-12-05T01:23:45+00:00 に落ちました。'), '2026-12-05T01:23:45+00:00');
+  assert.equal(findUtc('CI は 2026-12-05T01:23:45+0000 に落ちました。'), '2026-12-05T01:23:45+0000');
+});
+
 test('コードの中の UTC 時刻は引用として見ない', () => {
   assert.equal(findUtc('値は `2026-12-05T01:23:45Z` です。'), null);
   assert.equal(findUtc('```\nts=2026-12-05T01:23:45Z\n10:00 UTC\n```\n終わりました。'), null);
