@@ -122,18 +122,6 @@
         ]
       }
     ],
-    "PostCompact": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/scripts/hooks/post-compact-distill.sh\"",
-            "timeout": 10,
-            "statusMessage": "知識を蒸留中..."
-          }
-        ]
-      }
-    ],
     "SessionStart": [
       {
         "hooks": [
@@ -161,18 +149,6 @@
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/hooks/ponytail-review-gate.js\" mark",
             "timeout": 10
-          }
-        ]
-      }
-    ],
-    "PreCompact": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/scripts/hooks/pre-compact-preserve.sh\"",
-            "timeout": 5,
-            "statusMessage": "重要コンテキストを確認中..."
           }
         ]
       }

@@ -156,13 +156,12 @@ hookとスクリプトが呼び出すツールです。更新はインストー�
 - git hookが差分と履歴を読むために使います。インストール方法は[Gitの公式サイト](https://git-scm.com/downloads)にあります。ないとcommitとpushのゲートが動きません。
 - gitleaks `gitleaks-push-gate.js`が、push前に未pushのコミットに秘密情報が含まれていないかを確かめます。macOSでは`brew install gitleaks`でインストールできます。詳しくは[gitleaksのREADME](https://github.com/gitleaks/gitleaks#installing)を参照してください。ないとこのゲートがpushを止めます。
 - gh `coderabbit-merge-gate.js`が、merge前にCodeRabbitの指摘の状態を取得します。macOSでは`brew install gh`でインストールできます。詳しくは[ghの公式ドキュメント](https://github.com/cli/cli/blob/trunk/docs/install_macos.md)を参照してください。ないとこのゲートがmergeを止めます。
-- jq `post-compact-distill.sh`、`thinking-ingest.sh`、`thinking-recall.sh`が、JSONの読み取りに使います。macOSでは`brew install jq`でインストールできます。詳しくは[jqの公式ダウンロードページ](https://jqlang.org/download/)を参照してください。ないとこれらのスクリプトは動きません。
+- jq `thinking-ingest.sh`と`thinking-recall.sh`が、JSONの読み取りに使います。macOSでは`brew install jq`でインストールできます。詳しくは[jqの公式ダウンロードページ](https://jqlang.org/download/)を参照してください。ないとこれらのスクリプトは動きません。
 - DuckDB `thinking-ingest.sh`と`thinking-recall.sh`が、思考の記録を蓄積して検索するために使います。インストール方法は[DuckDBの公式サイト](https://duckdb.org/install/)にあります。ないとこれらのスクリプトは動きません。
 - cccc `cccc-gate.js`が、編集した関数の複雑度を測定します。`cargo install cccc-cli`でインストールできます。詳しくは[ccccのREADME](https://github.com/moznion/cccc#readme)を参照してください。ないときは警告を出し、確認を省いて通します。
 - uv `slop-gate.js`が、`uvx`経由で`scb-check`と`lizard`を実行します。`curl -LsSf https://astral.sh/uv/install.sh | sh`でインストールできます。詳しくは[uvのREADME](https://github.com/astral-sh/uv#installation)を参照してください。ないときは警告を出し、確認を省いて通します。
 - Java `loom-tlc`が、`java`でTLCを実行します。インストール方法は[Adoptiumの公式サイト](https://adoptium.net/installation/)にあります。ないと`loom-tlc`がエラーで終了して判定結果が保存されないため、`pbt-push-gate.js`と`tla-plan-gate.js`が操作を止めます。
 - curl `fetch-pdf.sh`がPDFのダウンロードに使います。`loom-tlc`も`~/.cache/loom/`に`tla2tools.jar`がないときに、`tlaplus/tlaplus`のReleaseからダウンロードするために使います。ダウンロードしたファイルはloomに記載したSHA-256と一致することを確かめてから配置します。多くのOSには最初から入っています。
-- Python 3 `post-compact-distill.sh`が、ファイル名の接尾辞を生成するために使います。ないときは、固定の接尾辞で動作します。
 
 ## loom自体の更新
 
