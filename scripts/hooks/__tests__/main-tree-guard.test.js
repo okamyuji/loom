@@ -25,9 +25,14 @@ const origin = path.join(root, 'origin');
 git(root, 'init', '-q', '-b', 'main', origin);
 // keep.txt は両方のブランチにあるので、書き換えたままでも git 自身は切り替えを断らない。
 fs.writeFileSync(path.join(origin, 'keep.txt'), 'base\n');
+fs.writeFileSync(path.join(origin, 'conflict.txt'), 'base\n');
 git(origin, 'add', '.');
 git(origin, 'commit', '-q', '-m', 'init');
-git(origin, 'branch', 'topic');
+// conflict.txt は topic でだけ書き換え、checkout -m の衝突を作れるようにする。
+git(origin, 'switch', '-q', '-c', 'topic');
+fs.writeFileSync(path.join(origin, 'conflict.txt'), 'base\ntopic\n');
+git(origin, 'commit', '-q', '-am', 'topic');
+git(origin, 'switch', '-q', 'main');
 fs.mkdirSync(path.join(origin, 'rules'));
 fs.writeFileSync(path.join(origin, 'rules', 'a.md'), 'a\n');
 git(origin, 'add', '.');
@@ -135,6 +140,21 @@ test('keeps uncommitted changes when it blocks a branch switch', () => {
   assert.equal(fs.existsSync(path.join(dir, '.git', 'loom-main-guard-target')), false);
 });
 
+test('reports how to recover when checkout -m leaves conflicts it cannot undo', () => {
+  const dir = clone();
+  fs.appendFileSync(path.join(dir, 'conflict.txt'), 'local\n');
+  const r = run(dir, 'checkout', '-m', 'topic');
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /戻せませんでした/);
+  assert.match(r.stderr, /git checkout HEAD -- <path>/);
+  assert.equal(head(dir), 'refs/heads/main');
+  assert.equal(fs.existsSync(path.join(dir, 'rules', 'a.md')), false);
+  // 案内のとおり、衝突していない path を main から戻せる。手元の変更は衝突の印の中に残る。
+  git(dir, 'checkout', 'HEAD', '--', 'rules');
+  assert.ok(fs.existsSync(path.join(dir, 'rules', 'a.md')));
+  assert.match(fs.readFileSync(path.join(dir, 'conflict.txt'), 'utf8'), /local/);
+});
+
 test('allows a commit on main', () => {
   const dir = clone();
   git(dir, 'commit', '-q', '--allow-empty', '-m', 'local');
@@ -173,7 +193,7 @@ test('allows git pack-refs and git gc, which delete the loose main ref after pac
 for (const withOld of [false, true]) test(`blocks git update-ref -d on a packed main${withOld ? ' with its old value' : ''}`, () => {
   const dir = clone();
   git(dir, 'pack-refs', '--all');
-  // 古い値を渡すと、hook が受ける行は pack-refs の片づけと同じ形になる。違いは packed-refs.lock だけ。
+  // 古い値を渡しても、本当の削除は packed-refs 側の行（古い値 0）を足すので、pack-refs の片づけと区別できる。
   const old = withOld ? [git(dir, 'rev-parse', 'main')] : [];
   const r = run(dir, 'update-ref', '-d', 'refs/heads/main', ...old);
   assert.notEqual(r.status, 0);

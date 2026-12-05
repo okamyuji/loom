@@ -12,13 +12,16 @@ zero=0000000000000000000000000000000000000000
 if [ "$1" = aborted ]; then
   # checkout は HEAD より先にファイルとインデックスを書き換えるので、止めた後に main の内容へ戻す。
   # 2つの木の read-tree は checkout と同じく、未コミットの変更を残す。
+  # githooks(5) は prepared で止めた取引に aborted を呼ばないと書くが、git 2.54 は呼ぶ。この挙動に頼る。
   [ -f "$mark" ] || exit 0
   from=$(cat "$mark")
   rm -f "$mark"
   from=${from#ref:}
   # --orphan の移る先はまだ無く、git は作業ツリーを空にしている。
   git rev-parse -q --verify "$from^{commit}" >/dev/null || from=$(git hash-object -t tree /dev/null)
-  git read-tree -m -u "$from" HEAD
+  # checkout -m が衝突を残すと read-tree は断る。衝突は利用者が解くしかないので、戻し方を知らせる。
+  git read-tree -m -u "$from" HEAD 2>/dev/null ||
+    echo "HEAD は main ですが、衝突した path があるので作業ツリーを main の内容に戻せませんでした。衝突していない path は git checkout HEAD -- <path> で戻してください（main と違う path は git status で分かります）。" >&2
   exit 0
 fi
 
