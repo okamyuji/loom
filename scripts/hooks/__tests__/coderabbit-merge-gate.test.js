@@ -33,8 +33,8 @@ test('merge の状態を読むだけの項目名は当たりにせず、merge �
   for (const c of [
     'gh pr view 7 --json mergeStateStatus',
     'gh pr view 7 -R a/b --json state,mergeable,mergedAt,mergedBy,mergeCommit',
-    "gh api repos/a/b/pulls/7 --jq '.mergeable_state, .merged_at'",
     'gh pr list --json number,MERGEABLE',
+    "rtk gh pr status --json mergeStateStatus --jq '.currentBranch | .mergeStateStatus'",
   ]) {
     assert.deepEqual(parseMergeArgs(c), [], c);
   }
@@ -45,6 +45,17 @@ test('merge の状態を読むだけの項目名は当たりにせず、merge �
     "gh api graphql -f query='mutation{enablePullRequestAutoMerge(input:{pullRequestId:\"x\"}){clientMutationId}}'",
     'gh pr view 7 --json mergeableX',
     'gh pr view 7 --json automergeable',
+    'gh pr view 7 --json mergeable && gh pr m""erge 7',
+    "gh pr view 7 --json mergeable; gh pr m''erge 7",
+    'gh pr view 7 --json mergeable\ngh pr m""erge 7',
+    'gh pr view 7 --json mergeable $(gh pr m""erge 7)',
+    'gh pr view 7 --json mergeable `gh pr m""erge 7`',
+    `gh pr view 7 --json mergeable "a'" ; gh pr m''erge 7`,
+    "gh api repos/a/b/pulls/7 --jq '.mergeable'",
+    'gh pr view 7 --json mergeable ${IFS}x',
+    "gh pr view 7 --json mergeable `gh pr m''erge 7`",
+    'gh pr comment 7 --body mergeable',
+    'gh run list --json mergeable',
   ]) {
     assert.equal(problemOf(c), 'form', c);
   }

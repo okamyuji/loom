@@ -24,7 +24,7 @@ const RATE_RE = /rate[\s-]*limit/i;
 const BODY_FINDINGS_RE = /(?:Nitpick comments|Outside diff range comments)\s*\((\d+)\)/gi;
 
 // シェルの構文は読まない。止める形を数え上げず、許す形を1つに絞る。
-//   当たり コマンドの全体に、gh の語と merge を含む語（大文字小文字を区別しない）がある。状態を読む項目名（mergeStateStatus など）は数えない。
+//   当たり コマンドの全体に、gh の語と merge を含む語（大文字小文字を区別しない）がある。単独の gh pr view|list|status の中の、状態を読む項目名（mergeStateStatus など）は数えない。
 //   許す形 コマンドの全体が `gh pr merge <番号> [-R owner/repo] [旗]` の1つのコマンドだけ（rtk の前置きは可）。
 //   旗は --squash、--merge、--rebase、--delete-branch、-d、--auto、--admin と、引用符で囲んだ値を取る --subject、-t、--body、-b。
 //   形に合わない当たりは、すべて止める（cd、GH_REPO、gh api、複数の呼び出し、前置き、変数などの個別の判定は持たない）。
@@ -33,7 +33,12 @@ const GH = binWord('gh');
 const MERGE_ANYWHERE = /merge/i;
 // PR の状態を読む項目名は merge の操作ではないので、外してから MERGE_ANYWHERE を見る。
 // 語の途中や続きがある形（mergeableX、mergePullRequest）は外さず、当たりのまま残す。
-const MERGE_READ_FIELDS = /(?<!\w)merge(?:StateStatus|able_state|able|dAt|dBy|Commit|d_at)(?!\w)/gi;
+const MERGE_READ_FIELDS = /(?<!\w)merge(?:StateStatus|able|dAt|dBy|Commit)(?!\w)/gi;
+// 項目名を外すのは、merge できない単独の gh pr view|list|status だけにする。後ろに別のコマンドがあると、
+// m""erge のように引用符で語を割った merge が、項目名を外した後に当たらなくなるため。
+// 単一引用符の中は字句どおりなので外して調べ、二重引用符は中で展開が起きるので形ごと認めない。
+const PR_READ_ONLY = /^\s*(?:rtk\s+)?gh\s+pr\s+(?:view|list|status)(?:\s[^;&|$`<>()\\\n"]*)?$/;
+const isPrReadOnly = (cmd) => PR_READ_ONLY.test(cmd.trim().replace(/'[^']*'/g, "''"));
 const FORM_RE =
   /^\s*(?:rtk\s+)?gh\s+pr\s+merge\s+(\d+)((?:\s+(?:-R\s+[\w.-]+\/[\w.-]+|--squash|--merge|--rebase|--delete-branch|-d|--auto|--admin|(?:--subject|-t|--body|-b)\s+(?:"[^"$`\\]*"|'[^']*')))*)\s*$/;
 // 題や本文の引用符の中に -R を書いても対象と読まないよう、引用符の値を外してから -R を数える
@@ -41,7 +46,7 @@ const REPO_RE = /(?:^|\s)-R\s+([\w.-]+\/[\w.-]+)/g;
 
 // 当たったら、許す形か見る。当たらなければ空の配列。
 function parseMergeArgs(cmd) {
-  if (!GH.test(cmd) || !MERGE_ANYWHERE.test(cmd.replace(MERGE_READ_FIELDS, ''))) return [];
+  if (!GH.test(cmd) || !MERGE_ANYWHERE.test(isPrReadOnly(cmd) ? cmd.replace(MERGE_READ_FIELDS, '') : cmd)) return [];
   // 形の \s は改行も読むので、改行は全体で調べる（前後の空白だけの改行は除く）。改行の後ろは別のコマンドになる。
   const m = cmd.trim().includes('\n') ? null : FORM_RE.exec(cmd);
   if (!m) return [{ number: null, repo: null, problem: 'form' }];
