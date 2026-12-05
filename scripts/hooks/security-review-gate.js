@@ -107,9 +107,10 @@ function promptOf(transcriptPath) {
 function mark(input) {
   if (!AGENTS.has(input.agent_type)) return 0;
   // 印を付けるのは、依頼文で最初に名指ししたリポジトリ1つだけ。参考に挙げた別のリポジトリや cwd に付けると、点検していない push が通る。
-  // 依頼文に絶対パスのリポジトリが無いときだけ cwd を対象にする。
+  // cwd を対象にするのは、依頼文にパスが1つも無いときだけ。パスはあるのに読めないとき（~ の形など）は、どこにも印を付けない。
   const prompt = promptOf(input.agent_transcript_path);
-  const root = pathsIn(prompt, null).map(rootOf).find(Boolean) || rootOf(input.cwd || process.cwd());
+  const named = pathsIn(prompt).length > 0;
+  const root = pathsIn(prompt, null).map(rootOf).find(Boolean) || (named ? null : rootOf(input.cwd || process.cwd()));
   if (!root) return 0;
   fs.mkdirSync(STATE_DIR, { recursive: true });
   fs.writeFileSync(markerPath(root), JSON.stringify({ root, session_id: input.session_id, ts: Date.now() }));

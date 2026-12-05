@@ -314,6 +314,28 @@ test('does not mark the cwd repo when the prompt names another repo', () => {
   assert.equal(run('gate', push(cwdRepo), home).status, 2);
 });
 
+test('does not fall back to the cwd repo when the prompt names a path it cannot resolve', () => {
+  const { repo, home } = setup();
+  const { repo: cwdRepo } = setup();
+  commitFile(cwdRepo, 'src/app.js');
+  for (const prompt of [`規則は ~/${path.relative(home, repo)} に従う`, 'review /no/such/repo']) {
+    run('mark', reviewed(cwdRepo, 's1', 'security-reviewer', prompt), home);
+    assert.equal(run('gate', push(cwdRepo), home).status, 2, prompt);
+  }
+});
+
+test('reads a path followed by an ASCII period, comma or colon', () => {
+  for (const tail of ['.', ', branch x', ': push range']) {
+    const { repo, home } = setup();
+    const { repo: cwdRepo } = setup();
+    commitFile(repo, 'src/app.js');
+    commitFile(cwdRepo, 'src/app.js');
+    run('mark', reviewed(cwdRepo, 's1', 'security-reviewer', `Review ${repo}${tail}`), home);
+    assert.equal(run('gate', push(repo), home).status, 0, tail);
+    assert.equal(run('gate', push(cwdRepo), home).status, 2, tail);
+  }
+});
+
 test('writes no record and exits 0 when neither the prompt nor the cwd is a repo', () => {
   const { home } = setup();
   const r = run('mark', reviewed(os.tmpdir(), 's1', 'security-reviewer', 'review /no/such/place'), home);
