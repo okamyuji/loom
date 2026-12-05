@@ -14,11 +14,13 @@ const PAST_SLACK = 10;
 const FUTURE_LIMIT = 3 * 60;
 
 const ISO_UTC = /\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|\+00:?00)/;
-// 「19:00 (UTC+9)」のようにずれを添えた書き方は JST などの表記なので除く。
-const LABELED_UTC = /\d{1,2}:\d{2} ?\(?UTC(?![+-])\)?|UTC \d{1,2}:\d{2}/;
+// 「19:00 (UTC+9)」のようにずれを添えた書き方は JST などの表記なので除く。ずれが0の「UTC+00:00」は UTC として扱う。
+const UTC_LABEL = String.raw`UTC(?:[+-]0{1,2}(?::?00)?(?![\d:])|(?![+-]))`;
+const LABELED_UTC = new RegExp(String.raw`\d{1,2}:\d{2} ?\(?${UTC_LABEL}\)?|${UTC_LABEL} \d{1,2}:\d{2}`);
 
+// インラインのコードは、開きと同じ数のバッククォートで閉じる（CommonMark の code span）。
 function stripCode(text) {
-  return text.replace(/```[\s\S]*?```/g, ' ').replace(/`[^`\n]*`/g, ' ');
+  return text.replace(/```[\s\S]*?```/g, ' ').replace(/(?<!`)(`+)(?!`)[^\n]*?(?<!`)\1(?!`)/g, ' ');
 }
 
 // 利用者に見せる時刻は JST で書く規則（rules/CLAUDE.md）を強制する。コードの中の値は引用として扱う。
@@ -53,26 +55,24 @@ function main() {
   try { input = JSON.parse(fs.readFileSync(0, 'utf8')); } catch { return; }
   if (input.stop_hook_active) return;
   if (typeof input.last_assistant_message !== 'string') return;
+  // 2回目の停止は stop_hook_active で素通りするので、両方の指摘を1回目にまとめて出す。
+  const reasons = [];
   const utc = findUtc(input.last_assistant_message);
   if (utc) {
-    process.stdout.write(JSON.stringify({
-      decision: 'block',
-      reason: `応答の地の文に UTC の時刻「${utc}」があります。利用者に見せる時刻は JST（UTC+9）に直して書いてください。` +
-        'ログやデータの値をそのまま引用するとき、利用者が UTC を求めたときは、値をバッククォートで囲んでください。',
-    }));
-    return;
+    reasons.push(`応答の地の文に UTC の時刻「${utc}」があります。利用者に見せる時刻は JST（UTC+9）に直して書いてください。` +
+      'ログやデータの値をそのまま引用するとき、利用者が UTC を求めたときは、値をバッククォートで囲んでください。');
   }
   const now = nowJstMinutes();
   const found = judge(input.last_assistant_message, now);
-  if (!found) return;
-  const hh = Math.floor(now / 60);
-  const mm = String(now % 60).padStart(2, '0');
-  process.stdout.write(JSON.stringify({
-    decision: 'block',
-    reason: `待ちの行の時刻「${found}」が、今の時刻 ${hh}:${mm}（JST）と合いません。` +
+  if (found) {
+    const hh = Math.floor(now / 60);
+    const mm = String(now % 60).padStart(2, '0');
+    reasons.push(`待ちの行の時刻「${found}」が、今の時刻 ${hh}:${mm}（JST）と合いません。` +
       '時刻を書く前に `TZ=Asia/Tokyo date +%H:%M` で今の時刻を確かめ、所要時間を足して書き直してください。' +
-      '所要時間しか分からないときは「約N分後」と書いてください。',
-  }));
+      '所要時間しか分からないときは「約N分後」と書いてください。');
+  }
+  if (reasons.length === 0) return;
+  process.stdout.write(JSON.stringify({ decision: 'block', reason: reasons.join('\n') }));
 }
 
 if (require.main === module) main();

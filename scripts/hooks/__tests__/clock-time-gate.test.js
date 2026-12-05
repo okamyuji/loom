@@ -90,6 +90,20 @@ test('UTC+9 のようにずれを添えた JST の時刻は止めない', () => 
   assert.equal(findUtc('会議は 10:00 UTC-5 です。'), null);
 });
 
+test('ずれが0の UTC 表記は UTC として見つける', () => {
+  assert.equal(findUtc('時刻は12:34 UTC+00:00です。'), '12:34 UTC+00:00');
+  assert.equal(findUtc('時刻は12:34 UTC+0000です。'), '12:34 UTC+0000');
+  assert.equal(findUtc('時刻は12:34 (UTC+0)です。'), '12:34 (UTC+0)');
+  assert.equal(findUtc('時刻は12:34 UTC-00:00です。'), '12:34 UTC-00:00');
+  assert.equal(findUtc('時刻は UTC+00:00 12:34 です。'), 'UTC+00:00 12:34');
+});
+
+test('ずれが0でない UTC 表記は 0 で始まっても止めない', () => {
+  assert.equal(findUtc('終了は 19:00 UTC+09:00 です。'), null);
+  assert.equal(findUtc('終了は 19:00 UTC+0900 です。'), null);
+  assert.equal(findUtc('終了は 19:00 UTC+05:30 です。'), null);
+});
+
 test('+00:00 で書いた ISO 形式の UTC 時刻も見つける', () => {
   assert.equal(findUtc('CI は 2026-12-05T01:23:45+00:00 に落ちました。'), '2026-12-05T01:23:45+00:00');
   assert.equal(findUtc('CI は 2026-12-05T01:23:45+0000 に落ちました。'), '2026-12-05T01:23:45+0000');
@@ -98,6 +112,39 @@ test('+00:00 で書いた ISO 形式の UTC 時刻も見つける', () => {
 test('コードの中の UTC 時刻は引用として見ない', () => {
   assert.equal(findUtc('値は `2026-12-05T01:23:45Z` です。'), null);
   assert.equal(findUtc('```\nts=2026-12-05T01:23:45Z\n10:00 UTC\n```\n終わりました。'), null);
+});
+
+test('複数のバッククォートで囲んだ値も引用として見ない', () => {
+  assert.equal(findUtc('値は ``2026-12-05T01:23:45Z`` です。'), null);
+  assert.equal(findUtc('値は `` `x` 10:00 UTC `` です。'), null);
+  assert.equal(findUtc('値は ``a`` と 10:00 UTC です。'), '10:00 UTC');
+});
+
+test('バッククォートの数が合わない区切りは引用にしない', () => {
+  assert.equal(findUtc('`` 10:00 UTC `a` です。'), '10:00 UTC');
+  assert.equal(findUtc('`a``b 10:00 UTC` です。'), null);
+  assert.equal(findUtc('`a\n10:00 UTC `'), '10:00 UTC');
+  assert.equal(findUtc('x ``` 10:00 UTC ` です。'), '10:00 UTC');
+});
+
+test('ずれが0でも時と分を区切った 0:30 などのずれは止めない', () => {
+  assert.equal(findUtc('枠は 10:00 UTC+00:30 です。'), null);
+  assert.equal(findUtc('枠は 10:00 UTC+0:30 です。'), null);
+});
+
+test('hook は UTC 時刻と待ちの時刻のずれを1回の停止でまとめて指摘する', () => {
+  const now = new Date(Date.now() + 9 * 3600e3);
+  const far = `${(now.getUTCHours() + 6) % 24}:00`;
+  const r = spawnSync(process.execPath, [SCRIPT], {
+    input: JSON.stringify({ last_assistant_message: `CI は 2026-12-05T01:23:45Z に落ちました。\n\n待ち 修正（${far} ごろ終了の見込み）。` }),
+    encoding: 'utf8',
+  });
+  assert.equal(r.status, 0);
+  const out = JSON.parse(r.stdout);
+  assert.equal(out.decision, 'block');
+  assert.match(out.reason, /2026-12-05T01:23:45Z/);
+  assert.ok(out.reason.includes(`「${far}」`));
+  assert.match(out.reason, /date/);
 });
 
 test('hook は地の文の UTC 時刻を JST に直すよう止める', () => {
