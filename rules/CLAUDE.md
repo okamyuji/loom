@@ -7,26 +7,19 @@
 - 平明な語を選ぶ。曖昧な修飾を避ける。
 - 手順は能動態・命令形で書く。
 
-出力言語: 利用者に見える文はすべて日本語で書く。ツールの説明文（Bash や Agent の description）、作業途中の一文、スキルの判定結果（ponytail-review など）も含む。英語だけの description は `japanese-description-gate.js`（PreToolUse）が、英語主体の応答本文は `japanese-output-gate.js`（Stop）が止める。
-
 適用しない範囲: コード、コマンド、識別子、固有名詞、引用。正確さが冗長さ抑制より優先する場面（安全上の警告、非自明な WHY）は必要な語を残す。
 
-日時の表記: 利用者に見せる日時は JST（UTC+9）で書く（user directive, 2026-10-04）。ログや DB の UTC 値（`...Z`）は JST に直して示し、必要なら「JST」と添える。UTC のまま示すのは、利用者が UTC を求めたときと、コードやデータの値をそのまま引用するときだけにする。
+日時の表記: 利用者に見せる日時はJST（UTC+9）で書く（user directive, 2026-10-04）。地の文にUTCの時刻があれば`clock-time-gate.js`が止める。
 
 # 作業規約（cclens 計測に基づく再発防止, 2026-08-02）
 
-- context-mode の `ctx_execute`、`ctx_batch`、`ctx_upgrade` は `permissions.deny` で禁じている。Bash のサンドボックスの外でコードを動かし、ホームのどこでも消せるため（2026-11-23）。大きな出力は Bash で絞り込み、索引の検索は `ctx_search` を使う。
 - 存在を確認していないパスは ls / glob で確かめてから使う。推測パスの直書きは失敗の主因。
-- `ja-style-check` を手で呼ぶときは `timeout 60` と `< /dev/null` を付ける（stdin 待ちで止まる）。
-- 待つために `sleep` を書かない。CI は `gh run watch`、それ以外は Monitor を使う（harness が止める）。
 - クラウド routine（RemoteTrigger）の GitHub proxy は、GraphQL（`gh pr`、`gh issue` を含む）と routine に添付していない repo への要求を 403 で拒否する。添付した repo への `gh api repos/...`（REST）は通る（code.claude.com/docs/en/cloud-environments#github-proxy）。全 repo を横断する定期作業は ops-sweep の GitHub Actions（daily-sweep と daily-fix）で行う。
-- gitのリポジトリの外（ホームや `~/devs`）で起動したセッションでは、`home-bulk-delete-gate.js` が許可リスト外のBashを止める。止まったコマンドは、全体を単一引用符で包んで `sbx '<cmd>'` で打ち直す。リポジトリに書くときは `sbx -w <リポジトリの中のディレクトリ> '<cmd>'` にする。`sbx` は単独で呼ぶ（`cd`、パイプ、`2>&1` は引用符の中に入れる。中身に `'`、`$( )`、バッククォートは書けないので、要るときはスクリプトをファイルに書いて `zsh <ファイル>` を渡す。`-w` の場所は `~/...` か絶対パスで、変数やグロブを使わない）。書けるのは `-w` のリポジトリ、settings.json の allowWrite（キャッシュとツールの置き場）、`$TMPDIR` だけで、ホームのほかの場所は Edit と Write の道具で書く。リポジトリで起動したセッションでは `sbx` を使わない。git も読み取りを含めて `sbx` で打つ。ただし、`~/devs` の下のまだ無い場所（親が既にあり、既存のリポジトリの外で、`.` で始まる名前を含まない場所）への `git init [-b <名前>] <~/devs/… か絶対パス>` と `git clone <https://…> <~/devs/… か絶対パス>` はそのまま打てる。remote は `https://` で付ける。サンドボックスの中の ssh は `github.com` の名前を引けず、鍵も読めない。`.git/config` は Bash から書けないので、Edit の道具で直す。`-w` に渡せるのは普通のリポジトリだけで、worktree はその worktree で起動し、サブモジュールは親を渡す。
 
 # 作業は残件ゼロで終える（user directive, 2026-11-22, 全プロジェクト）
 
 作業の終わりには、残件と気になる点を1つも残さない。依頼された作業はすべて終わらせる。
 
-- 終わりの報告に「残作業」「懸念」「未確認」「見送り」「今後の課題」を載せない。載せるべき項目があるなら、報告の前に片づける。
 - 作業中に気づいた問題、レビューの指摘、未確認の事柄は、その作業の中で直すか確かめる。
 - 利用者の判断が要るもの（破壊的な操作、範囲の大きな変更、下の「起こりにくいケース」の同意）は、作業中に質問して決着させる。終わってから出さない。
 - 後のターンで残件や気になる点を新しく出すことは厳禁とする。
