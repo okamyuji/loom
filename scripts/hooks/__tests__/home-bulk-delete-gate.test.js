@@ -150,7 +150,8 @@ test('止めたときは、起動した場所と理由と取るべき道を案�
     assert.ok(r.err.includes(w), w);
   }
   const lines = r.err.trimEnd().split('\n');
-  assert.equal(lines.length, 8, r.err);
+  assert.equal(lines.length, 9, r.err);
+  assert.match(lines[8], /^remote は https:\/\/ で付けます（サンドボックスの中の ssh は github\.com の名前を引けず、鍵も読めません）。\.git\/config は Bash から書けないので、Edit の道具で直します。$/);
   assert.match(lines[1], /^そのまま通るコマンド: cd ls pwd .* false :。出力先は\/dev\/nullと&数字だけです。$/);
   assert.match(lines[2], /^~\/devs の下のまだ無い場所を作る git init .*もそのまま通ります（親が既にあり、既存のリポジトリの外で、. で始まる名前を含まない場所）。ほかの git は sbx を通します。$/);
   assert.match(lines[3], /パイプ、; 、2>&1 も引用符の中に入れます。$/);
