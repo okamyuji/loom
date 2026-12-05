@@ -18,7 +18,7 @@ const ISO_UTC = /\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|\+00:
 const UTC_LABEL = String.raw`UTC(?:[+-]0{1,2}(?::?00)?(?![\d:])|(?![+-]))`;
 const LABELED_UTC = new RegExp(String.raw`\d{1,2}:\d{2} ?\(?${UTC_LABEL}\)?|${UTC_LABEL} \d{1,2}:\d{2}`);
 
-// インラインのコードは、開きと同じ数のバッククォートで閉じる（CommonMark の code span）。
+// インラインのコードは、開きと同じ数のバッククォートで、同じ行の中で閉じる（CommonMark の code span と違い、行はまたがない）。
 function stripCode(text) {
   return text.replace(/```[\s\S]*?```/g, ' ').replace(/(?<!`)(`+)(?!`)[^\n]*?(?<!`)\1(?!`)/g, ' ');
 }

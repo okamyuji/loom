@@ -118,6 +118,7 @@ test('複数のバッククォートで囲んだ値も引用として見ない',
   assert.equal(findUtc('値は ``2026-12-05T01:23:45Z`` です。'), null);
   assert.equal(findUtc('値は `` `x` 10:00 UTC `` です。'), null);
   assert.equal(findUtc('値は ``a`` と 10:00 UTC です。'), '10:00 UTC');
+  assert.equal(findUtc('値は `a` と 10:00 UTC と `b` です。'), '10:00 UTC');
 });
 
 test('バッククォートの数が合わない区切りは引用にしない', () => {
