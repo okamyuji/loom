@@ -42,7 +42,7 @@ function run(command, cwd) {
   return spawnSync(process.execPath, [SCRIPT], {
     input: JSON.stringify({ tool_input: { command }, cwd }),
     encoding: 'utf8',
-    env: { ...process.env, HOME: root },
+    env: { ...process.env, HOME: root, LOOM_GATE_OTHER: other, LOOM_GATE_LOOM: loom },
   });
 }
 const blocked = (command, cwd) => {
@@ -50,6 +50,7 @@ const blocked = (command, cwd) => {
   assert.equal(r.status, 2, `${command} @ ${cwd}\n${r.stderr}`);
   assert.match(r.stderr, /ブランチの作業は worktree で行って/);
   assert.match(r.stderr, /git switch main/);
+  assert.match(r.stderr, /git -C <絶対パス> switch main/);
 };
 const passes = (command, cwd) => {
   const r = run(command, cwd);
@@ -99,8 +100,62 @@ test('main へ強制で戻す操作と、実在するファイルを戻す check
   passes('git switch --discard-changes main', loom);
   passes('git checkout -f main', loom);
   passes('git checkout -q main', loom);
+  passes('git checkout -m main', loom);
+  passes('git switch --force main', loom);
   passes('git checkout a.txt', loom);
   passes('git checkout -f -- a.txt', loom);
+});
+
+test('$HOME で書いた本体の作業ツリーへの切り替えを止める', () => {
+  blocked('cd "$HOME/loom" && git switch -c z1', plain);
+  blocked('git -C "$HOME/loom" switch -c z2', plain);
+  blocked('git -C ${HOME}/loom switch -c z3', plain);
+  blocked("bash -c 'cd ~/loom && git switch -c z4'", plain);
+  blocked(`cd ${root} && cd loom && git switch -c z5`, plain);
+  blocked('L=~/loom; git -C $L switch -c z6', plain);
+  passes('L=~/loom; git -C $L switch main', plain);
+  blocked('git -C $LOOM_GATE_UNSET switch -c z7', plain);
+  blocked('cd ~/loom && git switch -c $LOOM_GATE_UNSET', plain);
+});
+
+test('中身の分かる変数は展開し、本体の作業ツリーでなければ通す', () => {
+  passes('git -C "$HOME/other" switch -c v1', plain);
+  passes('cd $LOOM_GATE_OTHER && git switch -c v2', plain);
+  passes(`S=${root}; cd $S/other && git checkout -b v3`, plain);
+  passes('S=~/other; git -C ${S} switch -c v4', plain);
+  passes(`R=${root}; O=$R/other; cd $O && git switch -c v7`, plain);
+  blocked('git -C $LOOM_GATE_LOOM switch -c v5', plain);
+  blocked(`S=${root}; cd $S/loom && git checkout -b v6`, plain);
+});
+
+test('移る先を読めない commit は、今のブランチを読めないので通す', () => {
+  passes('git -C $LOOM_GATE_UNSET commit -m x', plain);
+});
+
+test('~ や $HOME や引用符で書いた -C でも、main へ戻す切り替えは通す', () => {
+  passes('git -C ~/loom switch main', plain);
+  passes('git -C "$HOME/loom" switch main', plain);
+  passes(`git -C "${loom}" checkout main`, plain);
+});
+
+test('末尾の -- は前の語をブランチとして読ませるので、実在するパスと同じ名前でも止める', () => {
+  blocked('git checkout a.txt --', loom);
+  passes('git checkout main --', loom);
+});
+
+test('別のブランチへ移る rebase と、ブランチの名前を変える branch -m を止める', () => {
+  blocked('git rebase main feature', loom);
+  blocked(`git -C ${loom} rebase main feature`, plain);
+  blocked('git rebase --onto main feature x', loom);
+  blocked('git branch -m renamed', loom);
+  blocked('git branch -M main renamed', loom);
+  blocked(`cd ${loom} && git branch -m renamed`, plain);
+  passes('git rebase main', loom);
+  passes('git rebase --onto main feature', loom);
+  passes('git branch -a', loom);
+  passes('git branch -d feature-old', loom);
+  passes(`cd ${loom} && git branch -a`, plain);
+  passes('git rebase main feature', wt);
 });
 
 test('ファイルと同じ名前のブランチや、無いファイルへの checkout は止める', () => {
