@@ -1,8 +1,7 @@
 #!/usr/bin/env node
-// リポジトリの外で起動したセッションの Bash を、書き込み先を絞った sandbox-exec の中で動かす。
-// Claude Code のサンドボックスは起動した場所の下への書き込みを許すので、ホームで起動すると範囲がホーム全体になる。
-// macOS は sandbox の入れ子を拒むので、このスクリプトは settings.json の sandbox.excludedCommands で外側から外し、
-// 外側の代わりに、書き込みを全面拒否から始めるプロファイルを当てる。
+// コマンドを、書き込み先を絞った sandbox-exec の中で動かす。端末から直接使う。
+// macOS は sandbox の入れ子を拒むので、Claude Code のサンドボックスの中では動かない。
+// excludedCommands で外すと自動モードで確認なしに外へ出るので、外さない。
 //   sbx '<cmd>'                                書けるのは settings.json の allowWrite と一時領域だけ
 //   sbx -w <dir> '<cmd>'                       <dir> を含む git リポジトリにも書ける
 'use strict';
@@ -73,7 +72,7 @@ function subpaths(list) {
   return list.map((p) => `(subpath ${q(p)})`).join(' ');
 }
 
-// 通信は絞らない。外側のプロキシの設定は excludedCommands で外れたコマンドに渡らないため（利用者の決定）。
+// 通信は絞らない（利用者の決定）。
 function profile({ writable, denied }) {
   return [
     '(version 1)',
