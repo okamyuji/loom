@@ -17,6 +17,7 @@ const { spawnSync } = require('child_process');
 const { stateDir } = require('./lib/state-dir');
 const { matchPush, problemOf } = require('./lib/git-cmd');
 const { readStdin } = require('./lib/stdin');
+const { pathsIn } = require('./lib/prompt-paths');
 
 const STATE_DIR = stateDir('security-review');
 const BYPASS = '# security-ok';
@@ -106,7 +107,7 @@ function mark(input) {
   if (!AGENTS.has(input.agent_type)) return 0;
   // 別パスの worktree を点検させる運用があるため、プロンプト中の絶対パスも候補にする
   const prompt = promptOf(input.agent_transcript_path);
-  const candidates = [input.cwd || process.cwd(), ...(prompt.match(/\/[^\s'"`]+/g) || [])];
+  const candidates = [input.cwd || process.cwd(), ...pathsIn(prompt)];
   for (const c of candidates) {
     const root = repoRoot(fs.existsSync(c) && !fs.statSync(c).isDirectory() ? path.dirname(c) : c);
     if (!root) continue;

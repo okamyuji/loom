@@ -283,6 +283,15 @@ test('marks the repo named by a file path in the prompt when cwd is elsewhere', 
   assert.equal(run('gate', push(repo), home).status, 0);
 });
 
+test('marks the repo when a full-width bracket or comma follows its path in a Japanese prompt', () => {
+  for (const after of ['（ブランチ x）です。', '、です。', '。']) {
+    const { repo, home } = setup();
+    commitFile(repo, 'src/app.js');
+    run('mark', reviewed(os.tmpdir(), 's1', 'security-reviewer', `対象リポジトリは ${repo}${after}`), home);
+    assert.equal(run('gate', push(repo), home).status, 0, after);
+  }
+});
+
 test('reads the prompt when the transcript stores content as text blocks', () => {
   const { repo, home } = setup();
   commitFile(repo, 'src/app.js');
