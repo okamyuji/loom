@@ -20,7 +20,7 @@
 - `ja-style-check` を手で呼ぶときは `timeout 60` と `< /dev/null` を付ける（stdin 待ちで止まる）。
 - 待つために `sleep` を書かない。CI は `gh run watch`、それ以外は Monitor を使う（harness が止める）。
 - クラウド routine（RemoteTrigger）の GitHub proxy は、GraphQL（`gh pr`、`gh issue` を含む）と routine に添付していない repo への要求を 403 で拒否する。添付した repo への `gh api repos/...`（REST）は通る（code.claude.com/docs/en/cloud-environments#github-proxy）。全 repo を横断する定期作業は ops-sweep の GitHub Actions（daily-sweep と daily-fix）で行う。
-- Bash はサンドボックスの中で動く。サンドボックスで止まったコマンドは `dangerouslyDisableSandbox: true` で打ち直せる。その打ち直しは `permissions.ask` の `Bash(dangerouslyDisableSandbox:true)` により、自動モードでも毎回利用者の確認を求める。打ち直す前に、止まった理由と外で動かすコマンドを本文に書く。削除を行うコードの試験は、サンドボックスの外で動かさない（2026-11-23 に試験が本物の `$HOME` を消した）。
+- Bash はサンドボックスの中で動く。サンドボックスで止まったコマンドは `dangerouslyDisableSandbox: true` で打ち直せる。その打ち直しは `permissions.ask` の `Bash(dangerouslyDisableSandbox:true)` により、自動モードでも毎回利用者の確認を求める。打ち直す前に、止まった理由と外で動かすコマンドを本文に書く。サンドボックスは起動した場所の下への書き込みを確認なしで許す。ホームや `~/devs` で起動したセッションでは、サンドボックスの中の `rm -rf` が全リポジトリに届く。削除を行うコードの試験は、リポジトリで起動したセッションで、`HOME` と `TMPDIR` を一時ディレクトリに差し替えて動かす。サンドボックスの外へは打ち直さない（2026-11-23 に試験が本物の `$HOME` を消した）。
 
 # 作業は残件ゼロで終える（user directive, 2026-11-22, 全プロジェクト）
 

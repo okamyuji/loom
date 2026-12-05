@@ -104,20 +104,25 @@ ponytailは`claude-plugins-official`とは別のmarketplaceで配布されてい
 
 `@`による読み込みの書式は[Claude Codeのメモリに関する公式ドキュメント](https://code.claude.com/docs/en/memory)で説明されています。
 
-### `sbx`を使うための設定
+### サンドボックスの設定
 
-`bin/sbx`は書き込み先を制限した`sandbox-exec`の中でコマンドを実行します。Claude Codeのsandbox内から呼び出すと`sandbox-exec`が入れ子になり、macOSに拒否されて失敗します。これを避けるため、`~/.claude/settings.json`の`sandbox.excludedCommands`に`sbx *`を追加し、Claude Code側のsandboxの対象から外してください。
+`bin/sbx`は書き込み先を制限した`sandbox-exec`の中でコマンドを実行します。Claude Codeのsandbox内から呼び出すと`sandbox-exec`が入れ子になり、macOSに拒否されて失敗します。`sbx`は端末から直接使ってください。
+
+`sandbox.excludedCommands`に`sbx *`を足すと、`sbx`はClaude Codeのsandboxの外で動きます。自動モードでは判定器の審査だけで動き、確認が出ないので、足さないでください（[公式ドキュメント](https://code.claude.com/docs/en/sandboxing#run-commands-outside-the-sandbox-with-excludedcommands)）。
+
+sandboxで止まったコマンドの打ち直しには、次の規則で毎回確認を出します。この規則は自動モードでも確認を出します（[公式ドキュメント](https://code.claude.com/docs/en/sandboxing)）。
 
 ```json
 {
+  "permissions": {
+    "ask": ["Bash(dangerouslyDisableSandbox:true)"]
+  },
   "sandbox": {
     "enabled": true,
-    "excludedCommands": ["sbx *"]
+    "allowUnsandboxedCommands": true
   }
 }
 ```
-
-この項目は`Bash(...)`の許可ルールと同じ書式で書きます。末尾を` *`にすると引数付きの呼び出しにも一致します。Claude Codeはコマンドの文字列で照合するため、`sbx`を絶対パスで呼び出した場合は一致しません。書式は[Claude Codeのsandboxに関する公式ドキュメント](https://code.claude.com/docs/en/sandboxing#run-commands-outside-the-sandbox-with-excludedcommands)に基づいています。
 
 ## 依存するpluginとツール
 
