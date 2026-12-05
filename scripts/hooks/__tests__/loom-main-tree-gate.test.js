@@ -128,6 +128,21 @@ test('中身の分かる変数は展開し、本体の作業ツリーでなけ�
   blocked(`S=${root}; cd $S/loom && git checkout -b v6`, plain);
 });
 
+test('改行で区切った2つ目の呼び出しも判定する', () => {
+  blocked('git branch\ngit checkout feature', loom);
+  blocked('git branch -a\ngit switch feature', loom);
+  blocked('git commit -m x\ngit switch feature', loom);
+  blocked(`git -C ${other} switch -c y\ngit -C ${loom} switch feature`, plain);
+  passes('git switch main\ngit branch -a', loom);
+});
+
+test('ほかの旗と、~ だけの cd', () => {
+  blocked('git branch --move renamed', loom);
+  passes('git checkout --merge main', loom);
+  passes('git switch --quiet main', loom);
+  blocked('cd ~ && cd loom && git switch -c x', plain);
+});
+
 test('移る先を読めない commit は、今のブランチを読めないので通す', () => {
   passes('git -C $LOOM_GATE_UNSET commit -m x', plain);
 });

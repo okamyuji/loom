@@ -14,11 +14,12 @@ const { matchGit } = require('./lib/git-cmd.js');
 const DEFAULT_BRANCH = 'main';
 const VERBS = 'checkout|switch|commit|rebase|branch';
 const DIR_TOKEN = String.raw`"[^"]*"|'[^']*'|[^\s;&|()'"]+`;
-const ARGS = String.raw`((?:\s+[A-Za-z0-9._/@=:+-]+)*)`;
+// 呼び出しの中の区切りは空白とタブだけ。改行は次のコマンドの始まりなので、引数として読まない。
+const ARGS = String.raw`((?:[ \t]+[A-Za-z0-9._/@=:+-]+)*)`;
 // 1つの git の呼び出しだけのコマンド。
-const SINGLE = new RegExp(String.raw`^\s*(?:rtk\s+)?git(?:\s+-C\s+(${DIR_TOKEN}))?\s+(${VERBS})${ARGS}\s*$`);
-// 複数のコマンドの中の git の呼び出し。引数は、コマンドをつなぐ文字か引用符の手前まで読む。
-const SEGMENT = new RegExp(String.raw`(?:^|[\s;&|('"])git(?:\s+-C\s+(${DIR_TOKEN}))?\s+(${VERBS})${ARGS}\s*(?=$|[;&|)'"])`, 'g');
+const SINGLE = new RegExp(String.raw`^\s*(?:rtk[ \t]+)?git(?:[ \t]+-C[ \t]+(${DIR_TOKEN}))?[ \t]+(${VERBS})${ARGS}\s*$`);
+// 複数のコマンドの中の git の呼び出し。引数は、コマンドをつなぐ文字か引用符か改行の手前まで読む。
+const SEGMENT = new RegExp(String.raw`(?:^|[\s;&|('"])git(?:[ \t]+-C[ \t]+(${DIR_TOKEN}))?[ \t]+(${VERBS})${ARGS}[ \t]*(?=$|[\n;&|)'"])`, 'g');
 const GIT_CALL = /(?:^|[\s;&|('"])git\s/g;
 // 作業ツリーを移る語の後ろのパス。`bash -c '...'` の中も読む。
 const DIR_WORD = new RegExp(String.raw`(?:^|[\s;&|('"])(-C|cd|pushd)\s+(${DIR_TOKEN})`, 'g');
@@ -30,8 +31,15 @@ function gitOut(dir, args) {
   return r.status === 0 ? r.stdout.trim() : null;
 }
 
-// loom の本体の作業ツリーなら、開いているブランチ名（detached なら空文字）を返す。そうでなければ null。
+// 呼び出しと候補の組ごとに git を起動すると、hook の打ち切り（10秒）を超えるので、ディレクトリごとに覚える。
+const branchCache = new Map();
 function loomMainTreeBranch(dir) {
+  if (!branchCache.has(dir)) branchCache.set(dir, readLoomMainTreeBranch(dir));
+  return branchCache.get(dir);
+}
+
+// loom の本体の作業ツリーなら、開いているブランチ名（detached なら空文字）を返す。そうでなければ null。
+function readLoomMainTreeBranch(dir) {
   const out = gitOut(dir, ['rev-parse', '--path-format=absolute', '--git-dir', '--git-common-dir', '--show-toplevel']);
   if (!out) return null;
   const [gitDir, commonDir, top] = out.split('\n');
@@ -61,7 +69,7 @@ function keepsMain(dir, verb, args) {
   return sep === -1 && verb === 'checkout' && positional.every((a) => isRestorablePath(dir, a));
 }
 
-// rebase は2つ目の位置引数（--onto の値を除く）のブランチへ移る。
+// rebase は2つ目の位置引数（--onto の値を除く）のブランチへ移る。--root の形（1つ目が移る先）は見ない。
 function rebaseSwitches(args) {
   const rest = args.filter((a, i) => a !== '--onto' && args[i - 1] !== '--onto');
   return rest.filter((a) => !a.startsWith('-')).length >= 2;
