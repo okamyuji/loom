@@ -1,22 +1,26 @@
 #!/bin/sh
+# loom-main-tree-guard
 # 本体の作業ツリーの HEAD を main から動かす更新を拒む。リンクした worktree の HEAD は対象外。
 # コマンドの書き方によらず、git が ref を書き換える直前（prepared）に判定する。
+# install-main-tree-guard.js が .git/hooks へ複製する。リンクにすると、hook のファイルを
+# 持たない先への checkout が HEAD より先にファイルを消し、hook が呼ばれない。
+case "$1" in prepared|aborted) ;; *) exit 0 ;; esac
 common=$(cd "$(git rev-parse --git-common-dir)" && pwd -P) || exit 0
 mark="$common/loom-main-guard-target"
 zero=0000000000000000000000000000000000000000
 
-case "$1" in
-prepared) ;;
-aborted)
+if [ "$1" = aborted ]; then
   # checkout は HEAD より先にファイルとインデックスを書き換えるので、止めた後に main の内容へ戻す。
   # 2つの木の read-tree は checkout と同じく、未コミットの変更を残す。
   [ -f "$mark" ] || exit 0
-  target=$(cat "$mark")
+  from=$(cat "$mark")
   rm -f "$mark"
-  git read-tree -m -u "${target#ref:}" HEAD
-  exit 0 ;;
-*) exit 0 ;;
-esac
+  from=${from#ref:}
+  # --orphan の移る先はまだ無く、git は作業ツリーを空にしている。
+  git rev-parse -q --verify "$from^{commit}" >/dev/null || from=$(git hash-object -t tree /dev/null)
+  git read-tree -m -u "$from" HEAD
+  exit 0
+fi
 
 stop() {
   echo "loom の本体の作業ツリーは main のままにします（$1更新を止めました）。別のブランチは git worktree add で作った作業ツリーで扱ってください。" >&2
@@ -27,9 +31,14 @@ stop() {
 }
 
 while read -r old new ref; do
-  # branch -m は main を消してから HEAD を付け替える。linked worktree から打っても本体の HEAD が
-  # 付け替わるので、main の削除はどの作業ツリーからでも止める。
-  [ "$ref" = refs/heads/main ] && [ "$new" = "$zero" ] && stop "main ブランチを消す"
+  if [ "$ref" = refs/heads/main ] && [ "$new" = "$zero" ]; then
+    # pack-refs（gc）は packed-refs に書いた後、同じ値の loose ref を消す。本当の削除は packed-refs 側の
+    # 行も古い値 0 で流すので、この照合に当たらず止まる。
+    grep -qx "$old refs/heads/main" "$common/packed-refs" 2>/dev/null && continue
+    # branch -m は main を消してから HEAD を付け替える。linked worktree から打っても本体の HEAD が
+    # 付け替わるので、main の削除はどの作業ツリーからでも止める。
+    stop "main ブランチを消す"
+  fi
   # commit は main 経由で HEAD の行も流すが、HEAD.lock を取るのは HEAD 自体を書き換えるときだけ。
   # linked worktree の HEAD.lock は .git/worktrees/<名前>/ に置かれるので、ここでは本体の HEAD だけを見る。
   [ "$ref" = HEAD ] && [ -e "$common/HEAD.lock" ] || continue
