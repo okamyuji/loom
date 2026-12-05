@@ -170,9 +170,10 @@ loomの読み込み元のcloneは常にmainブランチを使います。どの�
 
 ```text
 git -C ~/devs/claude/loom pull --ff-only
+claude plugin update loom@loom-local
 ```
 
-新しいセッションを始めるか、起動中のセッションで`/reload-plugins`を実行すると、新しい版が読み込まれます。
+規約の`rules/`はcloneから直接読まれるので、pullの時点で新しくなります。hookとskillは`~/.claude/plugins/cache/`の写しから動くので、`claude plugin update`で写しを作り直します。`plugin.json`に`version`を書かないのは、版をgitのコミットから決めて、コミットが変わるたびに写しを作り直させるためです。更新の後に始めたセッションで、新しいhookが動きます。
 
 `dependencies`に宣言したpluginには、バージョンの範囲を指定していません。そのため、各marketplaceが配布する最新版に追従します。範囲を指定したいときは、`plugin.json`の項目を`{ "name": "ponytail", "marketplace": "ponytail", "version": "~1.2.0" }`の形で書いてください。範囲はそのpluginのgitタグ（`<plugin名>--v<版>`）をもとに解決されます。詳しくは[plugin dependenciesの公式ドキュメント](https://code.claude.com/docs/en/plugins/dependencies#how-a-constraint-resolves-against-tags)を参照してください。
 

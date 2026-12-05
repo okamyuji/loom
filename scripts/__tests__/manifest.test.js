@@ -19,6 +19,12 @@ test('plugin.json names the plugin loom under MIT', () => {
   assert.strictEqual(p.license, 'MIT');
 });
 
+// version があると、同じ版のままでは `claude plugin update` がキャッシュの写しを作り直さず、hook だけが古いまま残る。
+// 省くと版は git のコミットから決まり、コミットごとに写しが作り直される。
+test('plugin.json has no version so the plugin cache follows each commit', () => {
+  assert.strictEqual(Object.hasOwn(readJson('.claude-plugin/plugin.json'), 'version'), false);
+});
+
 test('every file under bin/ is executable', () => {
   for (const f of listFiles(path.join(root, 'bin'))) {
     assert.notStrictEqual(fs.statSync(f).mode & 0o111, 0, `${f} is not executable`);
