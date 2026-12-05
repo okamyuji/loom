@@ -55,7 +55,8 @@ process.stdin.on('end', () => {
     process.exit(0);
   }
   const cmd = (input.tool_input && input.tool_input.command) || '';
-  const at = addIndex(cmd);
+  // 引用符の中（commit の文や PR の本文）は足すコマンドではない。位置を保つため同じ長さの空白で埋める
+  const at = addIndex(cmd.replace(/"[^"]*"|'[^']*'/g, (q) => ' '.repeat(q.length)));
   if (at < 0) process.exit(0);
   if (usesFamily(targetDir(cmd, at, input.cwd || process.cwd()))) process.exit(0);
   console.error(

@@ -44,6 +44,13 @@ test('sbx -w で包んだ形は、包みをほどいて -w の場所で判断す
   assert.equal(viaUnwrap('echo "chore: npm i prettier"', fresh), 0);
 });
 
+test('引用符の中の文は、足すコマンドとして読まない', () => {
+  const dir = project({});
+  assert.equal(runHook('gh pr create --body "run npm i prettier now"', dir).status, 0);
+  assert.equal(runHook("echo 'pnpm add -D eslint first'; pnpm add -D oxlint", dir).status, 0);
+  assert.equal(runHook('echo "done"; pnpm add -D eslint', dir).status, 2);
+});
+
 test('eslint の設定を作るコマンドも止める', () => {
   const dir = project({});
   assert.equal(runHook('npm init @eslint/config@latest', dir).status, 2);
