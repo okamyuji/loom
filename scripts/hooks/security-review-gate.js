@@ -85,6 +85,7 @@ function blockReason(input, m) {
   return (
     `[Hook] BLOCKED: git push の前に ${AGENT} の点検が未実行です（${root}）。` +
     `Agent ツールで subagent_type="${AGENT}" を起動し、push 対象の変更を点検させてください。` +
+    `点検済みの印は、依頼文で最初に絶対パスで書いたリポジトリ1つだけに付くので、${root} を最初に書き、後ろに空白か改行を置いてください。` +
     `CRITICAL/HIGH を直してから再実行します。編集すると点検記録は無効化されます。` +
     `ユーザーの明示指示がある場合のみ、コマンド末尾に \`${BYPASS}\` を付けて回避できます。`
   );
@@ -105,16 +106,18 @@ function promptOf(transcriptPath) {
 
 function mark(input) {
   if (!AGENTS.has(input.agent_type)) return 0;
-  // 別パスの worktree を点検させる運用があるため、プロンプト中の絶対パスも候補にする
+  // 印を付けるのは、依頼文で最初に名指ししたリポジトリ1つだけ。参考に挙げた別のリポジトリや cwd に付けると、点検していない push が通る。
+  // 依頼文に絶対パスのリポジトリが無いときだけ cwd を対象にする。
   const prompt = promptOf(input.agent_transcript_path);
-  const candidates = [input.cwd || process.cwd(), ...pathsIn(prompt, null)];
-  for (const c of candidates) {
-    const root = repoRoot(fs.existsSync(c) && !fs.statSync(c).isDirectory() ? path.dirname(c) : c);
-    if (!root) continue;
-    fs.mkdirSync(STATE_DIR, { recursive: true });
-    fs.writeFileSync(markerPath(root), JSON.stringify({ root, session_id: input.session_id, ts: Date.now() }));
-  }
+  const root = pathsIn(prompt, null).map(rootOf).find(Boolean) || rootOf(input.cwd || process.cwd());
+  if (!root) return 0;
+  fs.mkdirSync(STATE_DIR, { recursive: true });
+  fs.writeFileSync(markerPath(root), JSON.stringify({ root, session_id: input.session_id, ts: Date.now() }));
   return 0;
+}
+
+function rootOf(p) {
+  return repoRoot(fs.existsSync(p) && !fs.statSync(p).isDirectory() ? path.dirname(p) : p);
 }
 
 function touch(input) {

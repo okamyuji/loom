@@ -86,6 +86,8 @@ test('blocks git push of unreviewed code changes and names security-reviewer', (
   const r = run('gate', push(repo), home);
   assert.equal(r.status, 2);
   assert.match(r.stderr, /security-reviewer/);
+  assert.ok(r.stderr.includes('最初に絶対パスで書いたリポジトリ1つだけ'), r.stderr);
+  assert.ok(r.stderr.includes(`${fs.realpathSync(repo)} を最初に書き`), r.stderr);
 });
 
 test('allows git push after security-reviewer ran in the same session', () => {
@@ -290,6 +292,40 @@ test('marks the repo when a full-width bracket or comma follows its path in a Ja
     run('mark', reviewed(os.tmpdir(), 's1', 'security-reviewer', `対象リポジトリは ${repo}${after}`), home);
     assert.equal(run('gate', push(repo), home).status, 0, after);
   }
+});
+
+test('marks only the first repo the prompt names, not repos it cites later', () => {
+  const { repo, home } = setup();
+  const { repo: other } = setup();
+  commitFile(repo, 'src/app.js');
+  commitFile(other, 'src/app.js');
+  run('mark', reviewed(os.tmpdir(), 's1', 'security-reviewer', `対象 ${repo} \n参考 ${other} の書き方に合わせる`), home);
+  assert.equal(run('gate', push(repo), home).status, 0);
+  assert.equal(run('gate', push(other), home).status, 2);
+});
+
+test('does not mark the cwd repo when the prompt names another repo', () => {
+  const { repo, home } = setup();
+  const { repo: cwdRepo } = setup();
+  commitFile(repo, 'src/app.js');
+  commitFile(cwdRepo, 'src/app.js');
+  run('mark', reviewed(cwdRepo, 's1', 'security-reviewer', `review ${repo}`), home);
+  assert.equal(run('gate', push(repo), home).status, 0);
+  assert.equal(run('gate', push(cwdRepo), home).status, 2);
+});
+
+test('writes no record and exits 0 when neither the prompt nor the cwd is a repo', () => {
+  const { home } = setup();
+  const r = run('mark', reviewed(os.tmpdir(), 's1', 'security-reviewer', 'review /no/such/place'), home);
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(fs.existsSync(path.join(home, '.claude', 'state', 'security-review')), false);
+});
+
+test('skips leading paths that are not repos and marks the first repo after them', () => {
+  const { repo, home } = setup();
+  commitFile(repo, 'src/app.js');
+  run('mark', reviewed(os.tmpdir(), 's1', 'security-reviewer', `see /no/such/place and ${os.tmpdir()} then ${repo}`), home);
+  assert.equal(run('gate', push(repo), home).status, 0);
 });
 
 test('does not mark a repo the prompt names only with ~', () => {
