@@ -84,6 +84,7 @@ for (const args of [
     assert.notEqual(r.status, 0);
     assert.match(r.stderr, /git worktree add/);
     assert.doesNotMatch(r.stderr, /rebase --quit/);
+    assert.doesNotMatch(r.stderr, /戻せませんでした/);
     assert.equal(head(dir), 'refs/heads/main');
     assert.equal(rebasing(dir), false);
     assert.equal(git(dir, 'status', '--porcelain', '--untracked-files=no'), '');
@@ -100,6 +101,7 @@ for (const args of [
     const r = run(dir, ...args);
     assert.notEqual(r.status, 0);
     assert.match(r.stderr, /git rebase --quit/);
+    assert.doesNotMatch(r.stderr, /戻せませんでした/);
     assert.equal(head(dir), 'refs/heads/main');
     git(dir, 'rebase', '--quit');
     assert.equal(rebasing(dir), false);
@@ -123,6 +125,7 @@ for (const [name, script] of [
     const cwd = script.includes('$LOOM') ? os.tmpdir() : dir;
     const r = spawnSync('sh', ['-c', script], { cwd, env: { ...env, LOOM: dir }, encoding: 'utf8' });
     assert.match(r.stderr, /git worktree add/);
+    assert.doesNotMatch(r.stderr, /戻せませんでした/);
     assert.equal(head(dir), 'refs/heads/main');
     assert.equal(git(dir, 'status', '--porcelain', '--untracked-files=no'), '');
   });
@@ -133,6 +136,7 @@ test('keeps uncommitted changes when it blocks a branch switch', () => {
   fs.appendFileSync(path.join(dir, 'keep.txt'), 'local\n');
   const r = run(dir, 'switch', 'topic');
   assert.match(r.stderr, /git worktree add/);
+  assert.doesNotMatch(r.stderr, /戻せませんでした/);
   assert.equal(head(dir), 'refs/heads/main');
   assert.equal(git(dir, 'status', '--porcelain', '--untracked-files=no'), 'M keep.txt');
   assert.equal(fs.readFileSync(path.join(dir, 'keep.txt'), 'utf8'), 'base\nlocal\n');
