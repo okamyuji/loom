@@ -181,6 +181,8 @@ test('pushedRefs は push で送るローカルの ref を返す', () => {
     ['git push --recurse-submodules check origin', ['HEAD']],
     ['git push origin tag v1.0', ['refs/tags/v1.0']],
     ['git push origin feat tag v1.0', ['feat', 'refs/tags/v1.0']],
+    ['git push origin a+b', ['a+b']],
+    ['git push   origin   feat', ['feat']],
     ['git push origin --tags', ['HEAD', '--tags']],
     ['git push -o ci.skip origin feat', ['feat']],
     ['git push origin --delete old', []],

@@ -89,7 +89,8 @@ const PUSH_PLAIN_OPTS = new Set([
 // 別のブランチを名指しする push（`git push origin other`）を検査せずに通してしまう。
 // git は旗の省略形（`--al`）も受け付けるので、知らない旗や - で始まる ref では全 ref と HEAD を見る。
 function pushedRefs(m) {
-  const words = m.args.split(/\s+/).filter(Boolean);
+  // Stryker disable next-line ArrayDeclaration: one word in place of none is read as the remote, which changes nothing
+  const words = m.args.match(/\S+/g) ?? [];
   const positional = [];
   const extra = [];
   let all = false;
