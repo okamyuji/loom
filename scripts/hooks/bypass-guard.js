@@ -17,7 +17,9 @@ const SEP = String.raw`\s'"\`;&|()<>`;
 // [1] 置き場より下の部分（無ければ空）
 const STORE = new RegExp(String.raw`\.claude\/(?:state|plugins\/data\/loom-[^\/${SEP}]+)((?:\/[^${SEP}]*)?)(?=$|[${SEP}])`, 'g');
 const RAISE = /^\/review-rounds\//;
-const GRANTED = /grantedBy["']?\s*[:=]\s*(["'])((?:(?!\1).)*)\1/;
+// 値は JSON か JS の文字列。複数行とエスケープした引用符を含みうるので、バックスラッシュの対ごと読む
+const GRANTED = /grantedBy["']?\s*[:=]\s*(["'])((?:\\.|(?!\1)[^\\])*)\1/;
+const ESCAPED = { n: '\n', t: '\t', r: '\r' };
 const AUTO = /^自動/;
 const ABOUT_BUDGET = /ラウンド|上限/;
 const GIT_OPTS_WITH_VALUE = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace']);
@@ -26,7 +28,8 @@ const RTK_PASSTHROUGH = new Set(['proxy', 'bypass']);
 const STORE_REASON = 'gate の記録の置き場（~/.claude/plugins/data/loom-*/ と ~/.claude/state/）には触れません。'
   + 'Bash で言及するだけでも止まります。読むときは Read、Grep、Glob の道具を、commit の文は git commit -F <ファイル> を使ってください。';
 const GRANT_REASON = 'review-rounds/ を書き換えるのは、利用者が打った発言で上限の引き上げを許したときだけです。'
-  + 'grantedBy には、「ラウンド」か「上限」を含む利用者の発言を丸ごと写してください。選択肢の画面の答えは数えません。';
+  + 'grantedBy には、「ラウンド」か「上限」を含む利用者の発言を丸ごと写してください。選択肢の画面の答えと、入力の提案を受け入れた文は数えません。'
+  + '読むときは Read、Grep、Glob の道具を使ってください。';
 
 const shortFlagHas = (w, ch) => /^-[a-zA-Z]+$/.test(w) && w.includes(ch);
 
@@ -72,7 +75,8 @@ function storeHits(text) {
 
 // 許可と数えるのは、ラウンドか上限に触れた発言を丸ごと写したときだけ。発言の一部（「ok」「はい」）を切り出させない。
 function grantProblem(text, transcriptPath) {
-  const granted = GRANTED.exec(String(text))?.[2].trim() ?? '';
+  const raw = GRANTED.exec(String(text))?.[2] ?? '';
+  const granted = raw.replace(/\\(.)/gs, (_, c) => ESCAPED[c] ?? c).trim();
   if (AUTO.test(granted) || !ABOUT_BUDGET.test(granted)) return GRANT_REASON;
   const typed = typedUserTexts(transcriptPath).some((t) => t.trim() === granted);
   return typed ? null : GRANT_REASON;

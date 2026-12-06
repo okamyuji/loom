@@ -207,7 +207,8 @@ function check({ sessionId, tool, ti, cwd }) {
   for (const p of plans) {
     if (!p.next) continue;
     writeState(p.statePath, p.next.state);
-    warnLastRound(p.where, p.next.round, p.s.budget);
+    if (p.raised) console.error(p.raised);
+    warnLastRound(p.where, p.next.round, p.s.budget, p.next.state.rootCauseRaised || 0);
   }
   emitContext(plans.map((p) => [p.where, p.next ? p.next.round : p.s.round, p.s.budget]));
   process.exit(0);
@@ -299,7 +300,7 @@ function enforceAll(plans, mandatory, text) {
     else if (ROOT_CAUSE.test(text)) rootCauseRaise(p);
     // push 前の必須レビューは修正の往復ではないので、収束を問う根本原因の要求を当てない。
     const rootCauseRound = mandatory ? 0 : p.next.rootCauseRound;
-    enforceLimits(p.where, p.s, p.statePath, p.next.round, rootCauseRound, text);
+    enforceLimits(p, rootCauseRound, text, mandatory);
     if (!mandatory && p.next.task && p.next.taskRound > TASK_MAX_ROUNDS) {
       block(taskOverMessage(p.where, p.next.task));
     }
@@ -316,13 +317,12 @@ function autoRaise(p) {
     autoRaised: raised + 1,
     grantedBy: '自動: push 前の必須 security-reviewer',
   };
-  console.error(
-    `[Hook] ${p.where} は上限に達していましたが、push 前の必須レビューなので自動で上限を${p.next.round}に上げました（自動の引き上げ ${raised + 1}/${MAX_AUTO_RAISE} 回目）。`
-  );
+  p.raised = `[Hook] ${p.where} は上限に達していましたが、push 前の必須レビューなので自動で上限を${p.next.round}に上げました（自動の引き上げ ${raised + 1}/${MAX_AUTO_RAISE} 回目）。`;
 }
 
 // 上限を超えても、根本原因を書いた依頼なら1つずつ2回まで自動で上げる。その先は利用者が打った許可だけが上げる。
 // 上げるのは hook 自身で、エージェントには状態を書かせない（bypass-guard.js が review-rounds/ の書き換えを確かめる）。
+// 上げたことは、どの上限にも止められず状態を書いたときだけ知らせる（check の書き込みの後）。
 const MAX_ROOT_CAUSE_RAISE = 2;
 
 function rootCauseRaise(p) {
@@ -331,22 +331,23 @@ function rootCauseRaise(p) {
   const grantedBy = `自動: 根本原因 ${raised + 1}/${MAX_ROOT_CAUSE_RAISE}`;
   p.s.budget = p.next.round;
   p.next.state = { ...p.next.state, budget: p.next.round, rootCauseRaised: raised + 1, grantedBy };
-  console.error(
-    `[Hook] ${p.where} は上限に達していましたが、根本原因を書いた依頼なので上限を${p.next.round}に上げました（根本原因の引き上げ ${raised + 1}/${MAX_ROOT_CAUSE_RAISE}）。`
-  );
+  p.raised = `[Hook] ${p.where} は上限に達していましたが、根本原因を書いた依頼なので上限を${p.next.round}に上げました（根本原因の引き上げ ${raised + 1}/${MAX_ROOT_CAUSE_RAISE}）。`;
 }
 
-function enforceLimits(where, s, statePath, nextRound, rootCauseRound, text) {
-  if (nextRound > s.budget) block(overBudgetMessage(where, s, statePath));
+function enforceLimits(p, rootCauseRound, text, mandatory) {
+  if (p.next.round > p.s.budget) block(overBudgetMessage(p.where, p.s, p.statePath, mandatory));
   if (rootCauseRound >= ROOT_CAUSE_FROM_ROUND && !ROOT_CAUSE.test(text)) {
-    block(rootCauseMessage(where, rootCauseRound));
+    block(rootCauseMessage(p.where, rootCauseRound));
   }
 }
 
-function warnLastRound(where, nextRound, budget) {
+function warnLastRound(where, nextRound, budget, rootCauseRaised) {
   if (nextRound !== budget) return;
+  const next = rootCauseRaised < MAX_ROOT_CAUSE_RAISE
+    ? `次のレビュー呼び出しのうち、根本原因を書かない依頼はブロックされます（根本原因の引き上げは残り${MAX_ROOT_CAUSE_RAISE - rootCauseRaised}回）。`
+    : '次のレビュー呼び出しはブロックされます。';
   console.error(
-    `[Hook] これが ${where} のラウンド${nextRound}／上限${budget}です。次のレビュー呼び出しはブロックされます。` +
+    `[Hook] これが ${where} のラウンド${nextRound}／上限${budget}です。${next}` +
       'このラウンドの結果は、収束の有無にかかわらずユーザーへの報告で締めてください。'
   );
 }
@@ -370,7 +371,12 @@ const MISSING_PRIMARY_SOURCE = [
   '判定は「一次情報」または "primary source" の語の有無で行います。',
 ];
 
-function overBudgetMessage(where, s, statePath) {
+function overBudgetMessage(where, s, statePath, mandatory) {
+  // push 前の必須レビューは根本原因の引き上げを使わないので、その段を案内しない
+  const rootCause = mandatory ? [] : [
+    `根本原因を書いた依頼による自動の引き上げ（${MAX_ROOT_CAUSE_RAISE}回まで）は、使い切ったか、依頼文に根本原因がありません。`,
+    '根本原因がまだなら、根本原因を特定して直し、依頼文に「根本原因: <原因> / 対処: <直した内容>」を書いて呼び直します。',
+  ];
   return [
     `[Hook] BLOCKED: ${where} のレビューは${s.round}ラウンド実施済みで、上限${s.budget}回に達しています。`,
     '',
@@ -383,11 +389,11 @@ function overBudgetMessage(where, s, statePath) {
     '「指摘が0件になるまで」は終了条件になりません。レビュアには件数上限があり、',
     '修正そのものが新しい指摘対象になるため、0件は構造上到達しません。',
     '',
-    `根本原因を書いた依頼による自動の引き上げ（${MAX_ROOT_CAUSE_RAISE}回まで）は、使い切ったか、依頼文に根本原因がありません。`,
-    '根本原因がまだなら、根本原因を特定して直し、依頼文に「根本原因: <原因> / 対処: <直した内容>」を書いて呼び直します。',
+    ...rootCause,
     'それでも上限を上げるのは、利用者が打った発言で許可したときだけです。報告のあと、続けてよいかを利用者に問い、「あと2ラウンド続けてよい」のように文で答えてもらいます。',
-    '許可と数えるのは「ラウンド」か「上限」を含む発言だけで、選択肢の画面で選んだ答えは数えません。その発言を丸ごと grantedBy に写します（bypass-guard.js が会話の記録と照らし合わせます）。',
-    `  node -e "const f='${statePath}';const s=JSON.parse(require('fs').readFileSync(f));s.budget=<新上限>;s.grantedBy='<利用者が打った発言をそのまま>';require('fs').writeFileSync(f,JSON.stringify(s,null,2))"`,
+    '許可と数えるのは「ラウンド」か「上限」を含む、利用者が自分で打った発言だけです。選択肢の画面の答えと、入力の提案を受け入れた文は数えません。',
+    `その発言を丸ごと grantedBy に写します。Read の道具で ${statePath} を読み、Write の道具で budget と grantedBy だけを変えた JSON を書きます。`,
+    'grantedBy は JSON の文字列として書きます（改行や引用符はエスケープしてよい）。bypass-guard.js が会話の記録と照らし合わせます。',
     'これ以外の理由で上げることは禁止です。',
   ];
 }

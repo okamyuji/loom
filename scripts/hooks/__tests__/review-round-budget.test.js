@@ -331,6 +331,63 @@ test('自動の引き上げは3回までで、4回目の security-reviewer は�
   assert.match(r.stderr, /上限/);
 });
 
+test('push 前の必須レビューは根本原因の引き上げを使わず、自動の3回を使い切れば根本原因があっても止める', () => {
+  const home = newHome();
+  spendBudget(home);
+  const withRoot = `push 範囲 main..HEAD を見て。${SOURCE}\n${ROOT}`;
+  for (let i = 1; i <= 3; i++) {
+    assert.equal(securityReview(home, withRoot).code, 0, `auto ${i}`);
+    edit(home);
+  }
+  const r = securityReview(home, withRoot);
+  assert.equal(r.code, 2);
+  assert.doesNotMatch(r.stderr, /根本原因を特定して直し/);
+  assert.match(r.stderr, /利用者が打った発言/);
+  assert.equal(JSON.parse(fs.readFileSync(statePath(home), 'utf8')).rootCauseRaised ?? 0, 0);
+});
+
+test('引き上げを知らせる文は、どの上限にも止められなかったときだけ出す', () => {
+  const home = newHome();
+  const a = gitRepo(home, 'repo-a');
+  const b = gitRepo(home, 'repo-b');
+  fs.mkdirSync(path.dirname(statePath(home)), { recursive: true });
+  fs.writeFileSync(statePath(home, repoKey(a)), JSON.stringify({ round: 5, dirty: true, budget: 5 }));
+  fs.writeFileSync(statePath(home, repoKey(b)), JSON.stringify({ round: 7, dirty: true, budget: 7, rootCauseRaised: 2 }));
+  const r = review(home, `${a} ${b} ${SOURCE}\n${ROOT}`);
+  assert.equal(r.code, 2);
+  assert.doesNotMatch(r.stderr, /上げました/);
+  assert.equal(JSON.parse(fs.readFileSync(statePath(home, repoKey(a)), 'utf8')).budget, 5);
+});
+
+test('上限ちょうどのラウンドは、根本原因の引き上げが残っていればそれを伝える', () => {
+  const home = newHome();
+  for (let i = 1; i <= 4; i++) {
+    review(home, i >= 4 ? `${SOURCE}\n${ROOT}` : SOURCE);
+    edit(home);
+  }
+  const r = review(home, `${SOURCE}\n${ROOT}`);
+  assert.equal(r.code, 0);
+  assert.match(r.stderr, /根本原因を書かない依頼はブロックされます/);
+});
+
+test('上限ちょうどのラウンドで根本原因の引き上げを使い切っていれば、次は止まると伝える', () => {
+  const home = newHome();
+  fs.mkdirSync(path.dirname(statePath(home)), { recursive: true });
+  fs.writeFileSync(statePath(home), JSON.stringify({ round: 6, dirty: true, budget: 7, rootCauseRaised: 2 }));
+  const r = review(home, `${SOURCE}\n${ROOT}`);
+  assert.equal(r.code, 0);
+  assert.match(r.stderr, /次のレビュー呼び出しはブロックされます/);
+  assert.doesNotMatch(r.stderr, /引き上げは残り/);
+});
+
+test('上限で止めたときの案内は、許可の写しに Write の道具を使わせる', () => {
+  const home = newHome();
+  spendBudget(home);
+  const r = review(home, SOURCE);
+  assert.match(r.stderr, /Write の道具/);
+  assert.doesNotMatch(r.stderr, /node -e/);
+});
+
 test('上限に達したあと根本原因を書かないレビューは上げずに止める', () => {
   const home = newHome();
   spendBudget(home);
