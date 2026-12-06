@@ -76,7 +76,7 @@ function storeHits(text) {
 // 許可と数えるのは、ラウンドか上限に触れた発言を丸ごと写したときだけ。発言の一部（「ok」「はい」）を切り出させない。
 function grantProblem(text, transcriptPath) {
   const raw = GRANTED.exec(String(text))?.[2] ?? '';
-  const granted = raw.replace(/\\(.)/gs, (_, c) => ESCAPED[c] ?? c).trim();
+  const granted = raw.replace(/\\(.)/g, (_, c) => ESCAPED[c] ?? c).trim();
   if (AUTO.test(granted) || !ABOUT_BUDGET.test(granted)) return GRANT_REASON;
   const typed = typedUserTexts(transcriptPath).some((t) => t.trim() === granted);
   return typed ? null : GRANT_REASON;

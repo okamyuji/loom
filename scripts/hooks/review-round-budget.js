@@ -203,14 +203,17 @@ function check({ sessionId, tool, ti, cwd }) {
   }
 
   const plans = resolveRepos(pathsIn(text), cwd).map((repo) => planRound(sessionId, repo, text));
-  enforceAll(plans, isPrePushReview(ti, text), text);
+  const mandatory = isPrePushReview(ti, text);
+  enforceAll(plans, mandatory, text);
+  // exit 0 の hook の stderr は Claude に届かないので、知らせる文は additionalContext に載せる
+  const notes = [];
   for (const p of plans) {
     if (!p.next) continue;
     writeState(p.statePath, p.next.state);
-    if (p.raised) console.error(p.raised);
-    warnLastRound(p.where, p.next.round, p.s.budget, p.next.state.rootCauseRaised || 0);
+    if (p.raised) notes.push(p.raised);
+    notes.push(lastRoundNote(p.where, p.next.round, p.s.budget, p.next.state, mandatory));
   }
-  emitContext(plans.map((p) => [p.where, p.next ? p.next.round : p.s.round, p.s.budget]));
+  emitContext(plans.map((p) => [p.where, p.next ? p.next.round : p.s.round, p.s.budget]), notes.filter(Boolean));
   process.exit(0);
 }
 
@@ -341,15 +344,20 @@ function enforceLimits(p, rootCauseRound, text, mandatory) {
   }
 }
 
-function warnLastRound(where, nextRound, budget, rootCauseRaised) {
-  if (nextRound !== budget) return;
-  const next = rootCauseRaised < MAX_ROOT_CAUSE_RAISE
-    ? `次のレビュー呼び出しのうち、根本原因を書かない依頼はブロックされます（根本原因の引き上げは残り${MAX_ROOT_CAUSE_RAISE - rootCauseRaised}回）。`
-    : '次のレビュー呼び出しはブロックされます。';
-  console.error(
-    `[Hook] これが ${where} のラウンド${nextRound}／上限${budget}です。${next}` +
-      'このラウンドの結果は、収束の有無にかかわらずユーザーへの報告で締めてください。'
-  );
+// 上限ちょうどのラウンドで、次の呼び出しがどうなるかを伝える。必須レビューは根本原因の引き上げを使わない
+function nextCallNote(state, mandatory) {
+  const [used, max, label] = mandatory
+    ? [state.autoRaised || 0, MAX_AUTO_RAISE, 'push 前の必須レビューの自動の引き上げ']
+    : [state.rootCauseRaised || 0, MAX_ROOT_CAUSE_RAISE, '根本原因の引き上げ'];
+  if (used >= max) return '次のレビュー呼び出しはブロックされます。';
+  const blocked = mandatory ? '次のレビュー呼び出しのうち、push 前の必須レビュー以外の依頼はブロックされます' : '次のレビュー呼び出しのうち、根本原因を書かない依頼はブロックされます';
+  return `${blocked}（${label}は残り${max - used}回）。`;
+}
+
+function lastRoundNote(where, nextRound, budget, state, mandatory) {
+  if (nextRound !== budget) return null;
+  return `[Hook] これが ${where} のラウンド${nextRound}／上限${budget}です。${nextCallNote(state, mandatory)}`
+    + 'このラウンドの結果は、収束の有無にかかわらずユーザーへの報告で締めてください。';
 }
 
 const missingViewpoints = (missing) => [
@@ -393,7 +401,7 @@ function overBudgetMessage(where, s, statePath, mandatory) {
     'それでも上限を上げるのは、利用者が打った発言で許可したときだけです。報告のあと、続けてよいかを利用者に問い、「あと2ラウンド続けてよい」のように文で答えてもらいます。',
     '許可と数えるのは「ラウンド」か「上限」を含む、利用者が自分で打った発言だけです。選択肢の画面の答えと、入力の提案を受け入れた文は数えません。',
     `その発言を丸ごと grantedBy に写します。Read の道具で ${statePath} を読み、Write の道具で budget と grantedBy だけを変えた JSON を書きます。`,
-    'grantedBy は JSON の文字列として書きます（改行や引用符はエスケープしてよい）。bypass-guard.js が会話の記録と照らし合わせます。',
+    'grantedBy は JSON の文字列として、日本語はそのまま書きます（エスケープするのは改行と引用符だけ）。bypass-guard.js が会話の記録と照らし合わせます。',
     'これ以外の理由で上げることは禁止です。',
   ];
 }
@@ -418,7 +426,7 @@ function rootCauseMessage(where, nextRound) {
   ];
 }
 
-function emitContext(entries) {
+function emitContext(entries, notes = []) {
   const rounds = entries
     .map(([where, round, budget]) => `${where} のレビュー ラウンド${round}／上限${budget}`)
     .join('、');
@@ -429,7 +437,8 @@ function emitContext(entries) {
         additionalContext:
           `[review-round-budget] ${rounds}。` +
           '指摘への修正も、ソースコードと公式サイトの一次情報で裏付けてから入れること。' +
-          '一次情報で裏付けられない指摘は採用せず、却下の根拠を一次情報で示すこと。',
+          '一次情報で裏付けられない指摘は採用せず、却下の根拠を一次情報で示すこと。' +
+          notes.map((n) => `\n${n}`).join(''),
       },
     })
   );

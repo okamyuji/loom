@@ -137,6 +137,9 @@ test('上限の引き上げは、ラウンドか上限に触れた利用者の�
     { text: '了解です。\nあと2ラウンド続けてよい' },
     { text: '上限を"5"にしてよい' },
     { text: "上限を'6'にしてよい" },
+    { text: '上限\tを2つ上げてよい' },
+    { text: 'あと2ラウンドよい。<command-name> の件は後で' },
+    { text: 'あと5ラウンドよい', source: 'queued' },
   ]);
   const ctx = { transcriptPath: t };
   const file = stateFile(null);
@@ -146,7 +149,8 @@ test('上限の引き上げは、ラウンドか上限に触れた利用者の�
   }
   assert.equal(decide('Write', { file_path: file, content: '{"grantedBy":"あと3ラウンド続けてよい"}' }, ctx).action, 'allow');
   const write = (grantedBy) => decide('Write', { file_path: file, content: JSON.stringify({ budget: 9, grantedBy }) }, ctx).action;
-  for (const words of ['了解です。\nあと2ラウンド続けてよい', '上限を"5"にしてよい', "上限を'6'にしてよい", '1行目\nあと4ラウンドよい']) {
+  for (const words of ['了解です。\nあと2ラウンド続けてよい', '上限を"5"にしてよい', "上限を'6'にしてよい", '1行目\nあと4ラウンドよい',
+    '上限\tを2つ上げてよい', 'あと2ラウンドよい。<command-name> の件は後で', 'あと5ラウンドよい', 'あと3ラウンド続けてよい\n']) {
     assert.equal(write(words), 'allow', words);
   }
   assert.equal(write('1行目あと4ラウンドよい'), 'deny');

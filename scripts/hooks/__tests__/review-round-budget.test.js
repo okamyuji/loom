@@ -21,6 +21,11 @@ function run(home, mode, input, env = {}) {
   return { code: r.status, stdout: r.stdout, stderr: r.stderr };
 }
 
+// Claude に届くのは exit 0 の stdout の additionalContext だけで、stderr は届かない
+function context(r) {
+  return r.stdout ? JSON.parse(r.stdout).hookSpecificOutput.additionalContext : '';
+}
+
 function review(home, prompt) {
   return run(home, 'check', {
     tool_name: 'Agent',
@@ -69,7 +74,9 @@ test('上限を超えても根本原因を書けば自動で1つずつ2回まで
   for (const n of [1, 2]) {
     const r = review(home, `${SOURCE}\n${ROOT}`);
     assert.equal(r.code, 0, r.stderr);
-    assert.match(r.stderr, new RegExp(`根本原因の引き上げ ${n}/2`));
+    assert.match(context(r), new RegExp(`根本原因の引き上げ ${n}/2`));
+    assert.match(context(r), n === 1 ? /根本原因の引き上げは残り1回/ : /次のレビュー呼び出しはブロックされます/);
+    assert.doesNotMatch(r.stderr, /上げました/);
     const s = JSON.parse(fs.readFileSync(statePath(home), 'utf8'));
     assert.equal(s.budget, 5 + n);
     assert.equal(s.rootCauseRaised, n);
@@ -290,7 +297,7 @@ test('loom:security-reviewer でも push 範囲の依頼なら上限を自動で
     tool_input: { subagent_type: 'loom:security-reviewer', prompt: `push 範囲 main..HEAD を見て。${SOURCE}` },
   });
   assert.equal(r.code, 0, r.stderr);
-  assert.match(r.stderr, /自動で上限を6に上げました/);
+  assert.match(context(r), /自動で上限を6に上げました/);
 });
 
 test('CLAUDE_PLUGIN_DATA があれば状態はその下の review-rounds に書く', () => {
@@ -313,7 +320,7 @@ test('上限に達しても push 前の必須の security-reviewer は上限を�
   spendBudget(home);
   const r = securityReview(home);
   assert.equal(r.code, 0, r.stderr);
-  assert.match(r.stderr, /自動で上限を6に上げました/);
+  assert.match(context(r), /自動で上限を6に上げました/);
   const s = JSON.parse(fs.readFileSync(statePath(home), 'utf8'));
   assert.equal(s.budget, 6);
   assert.equal(s.autoRaised, 1);
@@ -355,19 +362,20 @@ test('引き上げを知らせる文は、どの上限にも止められなか�
   fs.writeFileSync(statePath(home, repoKey(b)), JSON.stringify({ round: 7, dirty: true, budget: 7, rootCauseRaised: 2 }));
   const r = review(home, `${a} ${b} ${SOURCE}\n${ROOT}`);
   assert.equal(r.code, 2);
-  assert.doesNotMatch(r.stderr, /上げました/);
+  assert.doesNotMatch(r.stderr + r.stdout, /上げました/);
   assert.equal(JSON.parse(fs.readFileSync(statePath(home, repoKey(a)), 'utf8')).budget, 5);
 });
 
 test('上限ちょうどのラウンドは、根本原因の引き上げが残っていればそれを伝える', () => {
   const home = newHome();
   for (let i = 1; i <= 4; i++) {
-    review(home, i >= 4 ? `${SOURCE}\n${ROOT}` : SOURCE);
+    const below = review(home, i >= 4 ? `${SOURCE}\n${ROOT}` : SOURCE);
+    assert.doesNotMatch(context(below), /これが/, `round ${i}`);
     edit(home);
   }
   const r = review(home, `${SOURCE}\n${ROOT}`);
   assert.equal(r.code, 0);
-  assert.match(r.stderr, /根本原因を書かない依頼はブロックされます/);
+  assert.match(context(r), /根本原因を書かない依頼はブロックされます/);
 });
 
 test('上限ちょうどのラウンドで根本原因の引き上げを使い切っていれば、次は止まると伝える', () => {
@@ -376,8 +384,34 @@ test('上限ちょうどのラウンドで根本原因の引き上げを使い�
   fs.writeFileSync(statePath(home), JSON.stringify({ round: 6, dirty: true, budget: 7, rootCauseRaised: 2 }));
   const r = review(home, `${SOURCE}\n${ROOT}`);
   assert.equal(r.code, 0);
-  assert.match(r.stderr, /次のレビュー呼び出しはブロックされます/);
-  assert.doesNotMatch(r.stderr, /引き上げは残り/);
+  assert.match(context(r), /次のレビュー呼び出しはブロックされます/);
+  assert.doesNotMatch(context(r), /引き上げは残り/);
+});
+
+test('必須レビューの上限ちょうどの案内は、必須レビューの自動の引き上げの残りを伝え、根本原因に触れない', () => {
+  const home = newHome();
+  spendBudget(home);
+  const left = [2, 1];
+  for (const n of left) {
+    const r = securityReview(home);
+    assert.match(context(r), new RegExp(`必須レビューの自動の引き上げは残り${n}回`));
+    assert.doesNotMatch(context(r), /根本原因/);
+    edit(home);
+  }
+  const r = securityReview(home);
+  assert.match(context(r), /次のレビュー呼び出しはブロックされます/);
+});
+
+test('必須レビューでも、引き上げを知らせる文はどの上限にも止められなかったときだけ出す', () => {
+  const home = newHome();
+  const a = gitRepo(home, 'repo-a');
+  const b = gitRepo(home, 'repo-b');
+  fs.mkdirSync(path.dirname(statePath(home)), { recursive: true });
+  fs.writeFileSync(statePath(home, repoKey(a)), JSON.stringify({ round: 5, dirty: true, budget: 5 }));
+  fs.writeFileSync(statePath(home, repoKey(b)), JSON.stringify({ round: 8, dirty: true, budget: 8, autoRaised: 3 }));
+  const r = securityReview(home, `${a} ${b} push 範囲 main..HEAD を見て。${SOURCE}`);
+  assert.equal(r.code, 2);
+  assert.doesNotMatch(r.stderr + r.stdout, /上げました/);
 });
 
 test('上限で止めたときの案内は、許可の写しに Write の道具を使わせる', () => {
@@ -385,6 +419,7 @@ test('上限で止めたときの案内は、許可の写しに Write の道具�
   spendBudget(home);
   const r = review(home, SOURCE);
   assert.match(r.stderr, /Write の道具/);
+  assert.match(r.stderr, /根本原因を特定して直し/);
   assert.doesNotMatch(r.stderr, /node -e/);
 });
 
