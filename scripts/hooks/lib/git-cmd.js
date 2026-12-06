@@ -75,7 +75,7 @@ function matchPush(cmd) {
 }
 
 // push の旗のうち、次の語を値に取るもの。値を ref と読まないために外す。
-const PUSH_VALUE_OPTS = new Set(['-o', '--push-option', '--repo', '--receive-pack', '--exec']);
+const PUSH_VALUE_OPTS = new Set(['-o', '--push-option', '--repo', '--receive-pack', '--exec', '--recurse-submodules']);
 // 送る ref を変えない旗。`=` の付く形は名前の部分で照らす。
 const PUSH_PLAIN_OPTS = new Set([
   '-u', '--set-upstream', '-f', '--force', '--force-with-lease', '--force-if-includes', '--no-force-if-includes',
@@ -84,11 +84,10 @@ const PUSH_PLAIN_OPTS = new Set([
   '--signed', '--no-signed', '--recurse-submodules', '--push-option', '--repo', '--receive-pack', '--exec',
   '-4', '--ipv4', '-6', '--ipv6',
 ]);
-const WIDE = ['--branches', '--tags'];
 
 // push で送るローカルの ref。git log の範囲にそのまま渡せる形で返す。ゲートが HEAD だけを見ると、
 // 別のブランチを名指しする push（`git push origin other`）を検査せずに通してしまう。
-// git は旗の省略形（`--al`）も受け付けるので、知らない旗や - で始まる ref では全ブランチとタグを見る。
+// git は旗の省略形（`--al`）も受け付けるので、知らない旗や - で始まる ref では全 ref と HEAD を見る。
 function pushedRefs(m) {
   const words = m.args.split(/\s+/).filter(Boolean);
   const positional = [];
@@ -98,19 +97,22 @@ function pushedRefs(m) {
   for (let i = 0; i < words.length; i += 1) {
     const w = words[i];
     if (PUSH_VALUE_OPTS.has(w)) i += 1;
-    else if (w === '--all' || w === '--mirror' || w === '--branches') all = true;
+    else if (w === '--mirror') return ['--all'];
+    else if (w === '--all' || w === '--branches') all = true;
     else if (w === '--tags') extra.push('--tags');
     else if (w === '-d' || w === '--delete') deleting = true;
     else if (!w.startsWith('-')) positional.push(w);
-    else if (!PUSH_PLAIN_OPTS.has(w.split('=')[0])) return WIDE;
+    else if (!PUSH_PLAIN_OPTS.has(w.split('=')[0])) return ['--all', 'HEAD'];
   }
   if (deleting) return [];
   if (all) return ['--branches', ...extra];
   const specs = positional.slice(1);
   if (specs.length === 0) return ['HEAD', ...extra];
-  const srcs = specs.map((spec) => spec.replace(/^\+/, '').split(':')[0]).filter(Boolean);
+  // `tag <name>` は refs/tags/<name> を送る書き方で、tag は ref ではない。
+  const named = specs.flatMap((spec, i) => (spec === 'tag' ? [] : specs[i - 1] === 'tag' ? [`refs/tags/${spec}`] : [spec]));
+  const srcs = named.map((spec) => spec.replace(/^\+/, '').split(':')[0]).filter(Boolean);
   // ref の名前は - で始まらない。始まるものは git log の旗として読まれる。
-  if (srcs.some((ref) => ref.startsWith('-'))) return WIDE;
+  if (srcs.some((ref) => ref.startsWith('-'))) return ['--all', 'HEAD'];
   return [...srcs, ...extra];
 }
 

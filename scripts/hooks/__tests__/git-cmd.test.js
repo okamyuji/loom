@@ -177,7 +177,10 @@ test('pushedRefs は push で送るローカルの ref を返す', () => {
     ['git push origin +x:y', ['x']],
     ['git push origin HEAD:refs/heads/main', ['HEAD']],
     ['git push --all origin', ['--branches']],
-    ['git push --mirror origin', ['--branches']],
+    ['git push --mirror origin', ['--all']],
+    ['git push --recurse-submodules check origin', ['HEAD']],
+    ['git push origin tag v1.0', ['refs/tags/v1.0']],
+    ['git push origin feat tag v1.0', ['feat', 'refs/tags/v1.0']],
     ['git push origin --tags', ['HEAD', '--tags']],
     ['git push -o ci.skip origin feat', ['feat']],
     ['git push origin --delete old', []],
@@ -187,8 +190,8 @@ test('pushedRefs は push で送るローカルの ref を返す', () => {
   for (const [cmd, refs] of cases) assert.deepEqual(pushedRefs(matchPush(cmd)), refs, cmd);
 });
 
-test('pushedRefs は読めない旗や - で始まる ref では全ブランチとタグを検査する側に倒す', () => {
-  const wide = ['--branches', '--tags'];
+test('pushedRefs は読めない旗や - で始まる ref では全 ref と HEAD を検査する側に倒す', () => {
+  const wide = ['--all', 'HEAD'];
   const cases = [
     ['git push --al origin', wide],
     ['git push --dele origin old', wide],
@@ -198,6 +201,25 @@ test('pushedRefs は読めない旗や - で始まる ref では全ブランチ�
     ['git push --force-with-lease origin feat', ['feat']],
     ['git push --force-with-lease=feat:abc origin feat', ['feat']],
     ['git push --no-verify -n origin feat', ['feat']],
+    ['git push --branches origin', ['--branches']],
+    ['git push -d origin old', []],
   ];
   for (const [cmd, refs] of cases) assert.deepEqual(pushedRefs(matchPush(cmd)), refs, cmd);
 });
+
+test('pushedRefs は送る ref を変えない旗をどれも ref と読まない', () => {
+  const plain = [
+    '-u', '--set-upstream', '-f', '--force', '--force-with-lease', '--force-if-includes', '--no-force-if-includes',
+    '--no-verify', '--verify', '-n', '--dry-run', '-q', '--quiet', '-v', '--verbose', '--porcelain', '--atomic',
+    '--no-atomic', '--follow-tags', '--no-follow-tags', '--thin', '--no-thin', '--progress', '--no-progress',
+    '--signed', '--no-signed', '--recurse-submodules=check', '--push-option=x', '--repo=x', '--receive-pack=x',
+    '--exec=x', '-4', '--ipv4', '-6', '--ipv6',
+  ];
+  for (const opt of plain) {
+    assert.deepEqual(pushedRefs(matchPush(`git push ${opt} origin feat`)), ['feat'], opt);
+  }
+  for (const opt of ['-o', '--push-option', '--repo', '--receive-pack', '--exec', '--recurse-submodules']) {
+    assert.deepEqual(pushedRefs(matchPush(`git push ${opt} val origin feat`)), ['feat'], opt);
+  }
+});
+

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // git push の前に、まだどのリモートにも無いコミットを gitleaks で検査し、検出があれば exit 2 で止める。
 // GitGuardian は PR の全コミットを走査するため、後のコミットで値を消しても検出は残る。push 前に止めるしかない。
-// 検査範囲は `HEAD --not --remotes`。新規ブランチでも upstream の有無に関係なく未 push 分だけを見る。
+// 検査範囲は push で送る ref から `--not --remotes` を除いた分（pushedRefs）。新規ブランチでも未 push 分だけを見る。
 // 脱出口: コマンド末尾に `# gitleaks-ok`（ユーザーの明示指示がある場合のみ）。
 
 'use strict';
