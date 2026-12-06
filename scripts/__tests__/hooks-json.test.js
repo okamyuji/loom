@@ -13,6 +13,7 @@ const h = (name) => `scripts/hooks/${name}`;
 // unwrap は sbx-unwrap-run.js 経由で呼ぶ項目。runner が無い項目はスクリプトを直接実行する。
 const EXPECTED = [
   { event: 'PreToolUse', matcher: 'Bash|Agent|Task', runner: 'node', script: h('review-round-budget.js'), args: 'check' },
+  { event: 'PreToolUse', matcher: 'Bash|Edit|Write|NotebookEdit', runner: 'node', script: h('bypass-guard.js') },
   { event: 'PreToolUse', matcher: 'Bash', runner: 'node', script: h('block-plain-vite.js') },
   { event: 'PreToolUse', matcher: 'Bash', runner: 'node', unwrap: true, script: h('block-eslint-prettier.js') },
   { event: 'PreToolUse', matcher: 'Bash', runner: 'node', unwrap: true, script: h('block-no-verify-precise.js') },
