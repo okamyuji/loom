@@ -14,7 +14,9 @@ When requesting, running, or responding to a review, read the `loom:review-proto
 
 Reviewing one large branch over and over, then fixing what each round finds, did not raise quality. Every whole-branch review found new edge cases, and reviewers raised settled design choices again. Work this way instead:
 
-- Tell every reviewer what is settled. Each repository's `.coderabbit.yaml` (`reviews.path_instructions`) lists the design decisions and the risks the user accepted; the GitHub review and the local CodeRabbit CLI both read it. When the user decides a finding, add the decision there in the same change.
+- Tell every reviewer what is settled. Each repository's `.coderabbit.yaml` (`reviews.path_instructions`) lists the design decisions and the risks the user accepted; the GitHub review reads it. When the user decides a finding, add the decision there in the same change.
 - Ship small. Open one pull request per task of the implementation plan, so each review sees a small diff.
 - Triage external findings once. Fix reproducible defects and failures that ordinary use triggers; answer the rest in their thread with the reason and close them. Later reviews of the same pull request look only at the fix diff.
+- Do not add a local CodeRabbit CLI review before push. Its engine and viewpoints differ from the GitHub review: on MangaViewer #23 the local run and the next GitHub review raised different findings, so the local run cost time and quota without reducing what GitHub raised.
+- Merge when CI is green and no finding reproduces in ordinary use. A race that needs several user actions to overlap within one asynchronous wait is answered in its thread and closed, and the repository's `.coderabbit.yaml` records it, unless the user asks for the fix (user directive, 2026-12-07).
 - Run the heavy checks (mutation testing, simulator test runs, Stryker) once, just before opening or updating the pull request. While fixing, run only the tests that cover the change. The thresholds themselves do not change.
