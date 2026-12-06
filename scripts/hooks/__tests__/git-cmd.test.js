@@ -35,6 +35,8 @@ test('末尾の回避の印（# security-ok など）は形の判定から外し
   assert.equal(blocked('git push origin main # just a note'), true);
   assert.equal(blocked('git push # security-ok; rm -rf x'), true);
   assert.equal(blocked('git push origin a#security-ok'), true);
+  assert.equal(blocked('git push #\nsecurity-ok'), true);
+  assert.equal(blocked('git push # security-ok\n'), true);
 });
 
 test('-C の絶対パスと動詞を返す', () => {

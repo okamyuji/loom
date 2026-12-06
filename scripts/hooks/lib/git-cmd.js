@@ -28,12 +28,12 @@ function shape(verbs) {
 }
 
 const gitWord = binWord('git');
-const BYPASS_MARK = /^#\s*[a-z]+-ok\s*$/;
+const BYPASS_MARK = /^#[ \t]*[a-z]+-ok[ \t]*$/;
 
 // 末尾の回避の印を外す。最後の # から後ろだけを ^ つきで調べるので、時間は入力の長さに比例する
 function stripBypass(cmd) {
   const i = cmd.lastIndexOf('#');
-  return i > 0 && /\s/.test(cmd[i - 1]) && BYPASS_MARK.test(cmd.slice(i)) ? cmd.slice(0, i) : cmd;
+  return i > 0 && /[ \t]/.test(cmd[i - 1]) && BYPASS_MARK.test(cmd.slice(i)) ? cmd.slice(0, i) : cmd;
 }
 // 引数に置けない文字。push は括弧も止める。commit は -m "..." の引用符と括弧を許す。
 // バックスラッシュは引用符を打ち消して、引用符の値を外す処理をずらすので、どちらの動詞でも止める
