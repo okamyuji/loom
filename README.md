@@ -26,7 +26,7 @@ flowchart TD
 
 ## 主な機能
 
-hookは危険な操作や手順の抜けをツールの実行前後で止めます。止める対象の例は秘密情報を含むpush、レビューの記録がないpush、CodeRabbitの指摘を確認していないmergeです。
+hookは危険な操作や手順の抜けをツールの実行前後で止めます。止める対象の例は秘密情報を含むpush、レビューの記録がないpush、CodeRabbitの指摘を確認していないmerge、`--force-with-lease`のない強制pushです。
 
 `ja-style/`は日本語の文章に混じるAI特有の言い回しを検出し、書き換え方を提示します。手動で実行するときのコマンドは`bin/ja-style-check`です。
 
@@ -63,7 +63,7 @@ push、commit、mergeのゲートは、コマンド文字列に含まれる語�
 
 ## インストール
 
-Node.jsが必要です。[Node.jsの公式サイト](https://nodejs.org/en/download)の手順でインストールしてください。なお、`bin/sbx`はmacOSの`sandbox-exec`を使うため、macOSでのみ動作します。
+Node.jsが必要です。[Node.jsの公式サイト](https://nodejs.org/en/download)の手順でインストールしてください。
 
 loomのリポジトリをcloneし、marketplaceに追加してからインストールします。
 
@@ -104,20 +104,25 @@ ponytailは`claude-plugins-official`とは別のmarketplaceで配布されてい
 
 `@`による読み込みの書式は[Claude Codeのメモリに関する公式ドキュメント](https://code.claude.com/docs/en/memory)で説明されています。
 
-### `sbx`を使うための設定
+### bypassモードで使う
 
-`bin/sbx`は書き込み先を制限した`sandbox-exec`の中でコマンドを実行します。Claude Codeのsandbox内から呼び出すと`sandbox-exec`が入れ子になり、macOSに拒否されて失敗します。これを避けるため、`~/.claude/settings.json`の`sandbox.excludedCommands`に`sbx *`を追加し、Claude Code側のsandboxの対象から外してください。
+loomは確認を省くbypassモードで使う前提です。既定のモードは`~/.claude/settings.json`で指定します。
 
 ```json
 {
-  "sandbox": {
-    "enabled": true,
-    "excludedCommands": ["sbx *"]
+  "permissions": {
+    "defaultMode": "bypassPermissions"
   }
 }
 ```
 
-この項目は`Bash(...)`の許可ルールと同じ書式で書きます。末尾を` *`にすると引数付きの呼び出しにも一致します。Claude Codeはコマンドの文字列で照合するため、`sbx`を絶対パスで呼び出した場合は一致しません。書式は[Claude Codeのsandboxに関する公式ドキュメント](https://code.claude.com/docs/en/sandboxing#run-commands-outside-the-sandbox-with-excludedcommands)に基づいています。
+bypassモードではauto modeの判定役が外れますが、hookとdenyルールは操作を止められます。そこで`bypass-guard.js`が、判定役に代わって次の操作を止めます。
+
+- `~/.claude/state/`にあるgateの記録の書き換え（`review-rounds/`を除く）
+- `--force-with-lease`を付けない強制push（`--force`と`-f`）
+- `git reset --hard`と`git clean -f`
+
+`review-rounds/`を除くのは、レビューの上限を引き上げるときにエージェントがここへ書き込むからです。bypassモードでもdenyルールとhookが操作を止められることは、[Claude Codeの権限に関する公式ドキュメント](https://code.claude.com/docs/en/permissions)に書かれています。
 
 ## 依存するpluginとツール
 

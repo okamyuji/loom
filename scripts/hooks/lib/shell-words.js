@@ -294,19 +294,11 @@ function shellInner(words) {
   return null;
 }
 
-// sbx [-w 場所] '中身'
-function sbxInner(words, k) {
-  if (words[k]?.text === '-w') k += 2;
-  return words[k]?.text ?? null;
-}
-
 // 包んだコマンドの中身の文字列か null
 function inner(words) {
   const name = path.basename(words[0].text);
   if (SHELLS.has(name)) return shellInner(words);
   if (name === 'eval') return words.slice(1).map((x) => x.text).join(' ');
-  if (name === 'sbx') return sbxInner(words, 1);
-  if (name === 'node' && /sbx\.js$/.test(words[1]?.text ?? '')) return sbxInner(words, 2);
   return null;
 }
 

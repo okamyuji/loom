@@ -180,10 +180,6 @@
   "block": true
  },
  {
-  "command": "sbx -w ~/x 'pnpm add -D eslint'",
-  "block": true
- },
- {
   "command": "time pnpm add -D eslint",
   "block": true
  },

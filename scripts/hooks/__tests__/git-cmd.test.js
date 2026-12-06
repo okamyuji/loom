@@ -56,7 +56,6 @@ test('これまでに挙がった止める形は、すべて止まる', () => {
     `xargs sh -c 'git push'`,
     `echo ok; echo "$(git push)"`,
     'echo "`git push`"',
-    `sbx -w d 'git push'`,
     'cd x && git push',
     'grep -nE \'release|git push|tag -a\' x.md',
     'echo "a; git push"',

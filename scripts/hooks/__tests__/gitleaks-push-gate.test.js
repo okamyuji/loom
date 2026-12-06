@@ -183,14 +183,6 @@ test('引用符の中の git push も止め、文字列を実行する形も止�
   }
 });
 
-test('sbx で包んだ引用符の中の git push は gate に渡る中身で判定する', { skip: NO_GITLEAKS }, () => {
-  const work = makeRepo();
-  commitFile(work, 'config.py', fakeSecretLine());
-  const unwrap = path.join(__dirname, '..', 'sbx-unwrap-run.js');
-  const input = JSON.stringify({ tool_name: 'Bash', tool_input: { command: `sbx -w ${work} 'git push'` }, cwd: os.tmpdir(), session_id: 's' });
-  assert.strictEqual(spawnSync('node', [unwrap, HOOK], { input, encoding: 'utf8' }).status, 2);
-});
-
 test('git の語や -C や cd が複数ある呼び出しは、gitleaks を回す前に止め、1つずつ打ち直させる', () => {
   const work = makeRepo();
   for (const c of ['git status && git push', 'git -C a status && git -C b push']) {

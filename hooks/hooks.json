@@ -33,7 +33,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/hooks/sbx-unwrap-run.js\" \"${CLAUDE_PLUGIN_ROOT}/scripts/hooks/block-eslint-prettier.js\""
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/hooks/block-eslint-prettier.js\""
           }
         ]
       },
@@ -42,7 +42,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/hooks/sbx-unwrap-run.js\" \"${CLAUDE_PLUGIN_ROOT}/scripts/hooks/block-no-verify-precise.js\""
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/hooks/block-no-verify-precise.js\""
           }
         ]
       },
@@ -51,12 +51,12 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/hooks/sbx-unwrap-run.js\" \"${CLAUDE_PLUGIN_ROOT}/scripts/hooks/ponytail-review-gate.js\" gate",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/hooks/ponytail-review-gate.js\" gate",
             "timeout": 10
           },
           {
             "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/hooks/sbx-unwrap-run.js\" \"${CLAUDE_PLUGIN_ROOT}/scripts/hooks/security-review-gate.js\" gate",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/hooks/security-review-gate.js\" gate",
             "timeout": 10
           }
         ]
@@ -66,7 +66,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/hooks/sbx-unwrap-run.js\" \"${CLAUDE_PLUGIN_ROOT}/scripts/hooks/slop-gate.js\"",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/hooks/slop-gate.js\"",
             "timeout": 120
           }
         ]
@@ -85,7 +85,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/hooks/sbx-unwrap-run.js\" \"${CLAUDE_PLUGIN_ROOT}/scripts/hooks/gitleaks-push-gate.js\"",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/hooks/gitleaks-push-gate.js\"",
             "timeout": 120,
             "statusMessage": "push前の秘密情報検査"
           }
@@ -96,7 +96,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/hooks/sbx-unwrap-run.js\" \"${CLAUDE_PLUGIN_ROOT}/scripts/hooks/coderabbit-merge-gate.js\"",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/hooks/coderabbit-merge-gate.js\"",
             "timeout": 60
           }
         ]
@@ -106,7 +106,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/hooks/sbx-unwrap-run.js\" \"${CLAUDE_PLUGIN_ROOT}/scripts/hooks/pbt-push-gate.js\"",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/hooks/pbt-push-gate.js\"",
             "timeout": 30
           }
         ]

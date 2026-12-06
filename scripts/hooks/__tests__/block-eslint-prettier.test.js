@@ -32,14 +32,6 @@ test('既に eslint を使うプロジェクトでも止める', () => {
   assert.equal(runHook('pnpm add -D eslint@^10', dir).status, 2);
 });
 
-test('sbx で包んだ形は、包みをほどいた中身で判断する', () => {
-  const unwrapRun = path.join(__dirname, '..', 'sbx-unwrap-run.js');
-  const viaUnwrap = (command) =>
-    spawnSync(process.execPath, [unwrapRun, SCRIPT], { input: JSON.stringify({ tool_input: { command }, cwd: os.tmpdir() }), encoding: 'utf8' }).status;
-  assert.equal(viaUnwrap("sbx -w /x 'pnpm add -D eslint'"), 2);
-  assert.equal(viaUnwrap('echo "chore: npm i prettier"'), 0);
-});
-
 test('引用符の中の文は、足すコマンドとして読まない', () => {
   assert.equal(runHook('gh pr create --body "run npm i prettier now"').status, 0);
   assert.equal(runHook("echo 'pnpm add -D eslint first'; pnpm add -D oxlint").status, 0);

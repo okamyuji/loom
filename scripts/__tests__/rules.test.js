@@ -14,7 +14,7 @@ function files(dir) {
 }
 
 const MOVED = [...files('rules'), ...files('skills')].filter((f) => f.endsWith('.md'));
-const OLD_PATHS = /~\/\.claude\/(?:scripts\/sbx\.js|ja-style(?![\w-])|scripts\/fetch-pdf\.sh|rules\/common)/;
+const OLD_PATHS = /~\/\.claude\/(?:ja-style(?![\w-])|scripts\/fetch-pdf\.sh|rules\/common)/;
 
 function oldPathHits(text) {
   return text.split('\n').flatMap((l, i) => (OLD_PATHS.test(l) ? [`${i + 1} ${l.trim()}`] : []));
@@ -65,10 +65,9 @@ test('rules と skills に元の置き場の呼び方が残っていない', () 
 
 test('古い呼び方の判定は行を捕まえる', () => {
   const H = '.claude';
-  assert.equal(oldPathHits(`node ~/${H}/scripts/sbx.js x`).length, 1);
   assert.equal(oldPathHits(`~/${H}/ja-style/check.js scan`).length, 1);
   assert.equal(oldPathHits(`~/${H}/scripts/fetch-pdf.sh "u"`).length, 1);
-  assert.deepEqual(oldPathHits(`sbx x / ja-style-check scan / ~/${H}/scripts/other.sh`), []);
+  assert.deepEqual(oldPathHits(`ja-style-check scan / ~/${H}/scripts/other.sh`), []);
 });
 
 test('auto-skill-triggers の表で skills にある名前は loom: が付く', () => {

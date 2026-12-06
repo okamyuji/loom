@@ -148,17 +148,10 @@ test('引用符の中の git push も止め、文字列を実行する形も止�
   }
 });
 
-test('引用符の外の git push は止め、sbx で包んだ中身も止める', () => {
+test('引用符の外の git push は止める', () => {
   const { repo, home } = setup();
   commitFile(repo, 'src/app.js');
   assert.equal(run('gate', push(repo, 's1', 'cd x && git push'), home).status, 2);
-  const unwrap = path.join(__dirname, '..', 'sbx-unwrap-run.js');
-  const r = spawnSync(process.execPath, [unwrap, SCRIPT, 'gate'], {
-    input: JSON.stringify(push(repo, 's1', `sbx -w ${repo} 'git push'`)),
-    encoding: 'utf8',
-    env: { ...process.env, HOME: home, CLAUDE_PLUGIN_DATA: '' },
-  });
-  assert.equal(r.status, 2);
 });
 
 test('git の語や -C や cd が複数ある呼び出しは、点検済みでも止め、1つずつ打ち直させる', () => {
@@ -196,23 +189,6 @@ test('GIT_DIR や --git-dir がある呼び出しは、点検済みでも止め�
     assert.equal(r.status, 2, c);
     assert.match(r.stderr, /の1つのコマンドだけで打ってください/, c);
   }
-});
-
-test('sbx で包んだ中身の形で、通るか止まるかが決まる', () => {
-  const { repo, home } = setup();
-  commitFile(repo, 'src/app.js');
-  run('mark', reviewed(repo), home);
-  const unwrap = path.join(__dirname, '..', 'sbx-unwrap-run.js');
-  const viaSbx = (inner) =>
-    spawnSync(process.execPath, [unwrap, SCRIPT, 'gate'], {
-      input: JSON.stringify(push(repo, 's1', `sbx -w ${repo} '${inner}'`)),
-      encoding: 'utf8',
-      env: { ...process.env, HOME: home, CLAUDE_PLUGIN_DATA: '' },
-    });
-  assert.equal(viaSbx('git push origin main').status, 0);
-  const r = viaSbx('git status && git push');
-  assert.equal(r.status, 2);
-  assert.match(r.stderr, /の1つのコマンドだけで打ってください/);
 });
 
 test('lets a docs-only push through without review', () => {

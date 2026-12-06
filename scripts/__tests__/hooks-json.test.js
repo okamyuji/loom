@@ -6,24 +6,23 @@ const path = require('node:path');
 const root = path.join(__dirname, '..', '..');
 const hooksFile = path.join(root, 'hooks', 'hooks.json');
 const R = '${CLAUDE_PLUGIN_ROOT}';
-const UNWRAP = 'scripts/hooks/sbx-unwrap-run.js';
 const h = (name) => `scripts/hooks/${name}`;
 
 // settings.json から移した項目。event、matcher、実行方法、スクリプト、引数、任意の timeout / async / statusMessage を持つ。
-// unwrap は sbx-unwrap-run.js 経由で呼ぶ項目。runner が無い項目はスクリプトを直接実行する。
+// runner が無い項目はスクリプトを直接実行する。
 const EXPECTED = [
   { event: 'PreToolUse', matcher: 'Bash|Agent|Task', runner: 'node', script: h('review-round-budget.js'), args: 'check' },
   { event: 'PreToolUse', matcher: 'Bash|Edit|Write|NotebookEdit', runner: 'node', script: h('bypass-guard.js') },
   { event: 'PreToolUse', matcher: 'Bash', runner: 'node', script: h('block-plain-vite.js') },
-  { event: 'PreToolUse', matcher: 'Bash', runner: 'node', unwrap: true, script: h('block-eslint-prettier.js') },
-  { event: 'PreToolUse', matcher: 'Bash', runner: 'node', unwrap: true, script: h('block-no-verify-precise.js') },
-  { event: 'PreToolUse', matcher: 'Bash', runner: 'node', unwrap: true, script: h('ponytail-review-gate.js'), args: 'gate', timeout: 10 },
-  { event: 'PreToolUse', matcher: 'Bash', runner: 'node', unwrap: true, script: h('security-review-gate.js'), args: 'gate', timeout: 10 },
-  { event: 'PreToolUse', matcher: 'Bash', runner: 'node', unwrap: true, script: h('slop-gate.js'), timeout: 120 },
+  { event: 'PreToolUse', matcher: 'Bash', runner: 'node', script: h('block-eslint-prettier.js') },
+  { event: 'PreToolUse', matcher: 'Bash', runner: 'node', script: h('block-no-verify-precise.js') },
+  { event: 'PreToolUse', matcher: 'Bash', runner: 'node', script: h('ponytail-review-gate.js'), args: 'gate', timeout: 10 },
+  { event: 'PreToolUse', matcher: 'Bash', runner: 'node', script: h('security-review-gate.js'), args: 'gate', timeout: 10 },
+  { event: 'PreToolUse', matcher: 'Bash', runner: 'node', script: h('slop-gate.js'), timeout: 120 },
   { event: 'PreToolUse', matcher: 'Bash|Agent|Task|Monitor', runner: 'node', script: h('japanese-description-gate.js') },
-  { event: 'PreToolUse', matcher: 'Bash', runner: 'node', unwrap: true, script: h('gitleaks-push-gate.js'), timeout: 120, statusMessage: 'push前の秘密情報検査' },
-  { event: 'PreToolUse', matcher: 'Bash', runner: 'node', unwrap: true, script: h('coderabbit-merge-gate.js'), timeout: 60 },
-  { event: 'PreToolUse', matcher: 'Bash', runner: 'node', unwrap: true, script: h('pbt-push-gate.js'), timeout: 30 },
+  { event: 'PreToolUse', matcher: 'Bash', runner: 'node', script: h('gitleaks-push-gate.js'), timeout: 120, statusMessage: 'push前の秘密情報検査' },
+  { event: 'PreToolUse', matcher: 'Bash', runner: 'node', script: h('coderabbit-merge-gate.js'), timeout: 60 },
+  { event: 'PreToolUse', matcher: 'Bash', runner: 'node', script: h('pbt-push-gate.js'), timeout: 30 },
   { event: 'PreToolUse', matcher: 'Skill', runner: 'node', script: h('tla-plan-gate.js'), timeout: 30 },
   { event: 'SessionStart', runner: 'node', script: 'ja-style/check.js', args: 'session-start', timeout: 5 },
   { event: 'UserPromptSubmit', runner: 'bash', script: h('respond-before-acting.sh'), timeout: 5 },
@@ -45,10 +44,8 @@ const EXPECTED = [
   { event: 'SubagentStop', runner: 'node', script: h('security-review-gate.js'), args: 'mark', timeout: 10 },
 ];
 
-const commandOf = ({ runner, unwrap, script, args }) => {
-  const target = unwrap
-    ? `node "${R}/${UNWRAP}" "${R}/${script}"`
-    : `${runner ? `${runner} ` : ''}"${R}/${script}"`;
+const commandOf = ({ runner, script, args }) => {
+  const target = `${runner ? `${runner} ` : ''}"${R}/${script}"`;
   return args ? `${target} ${args}` : target;
 };
 

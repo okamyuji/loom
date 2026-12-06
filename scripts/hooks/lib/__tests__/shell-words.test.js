@@ -44,18 +44,12 @@ const walked = (src, env = {}) => {
 };
 
 test('walk は前置きを外し、包んだコマンドの中身をたどる', () => {
-  assert.deepEqual(walked(`FOO=1 sudo -u me rm -rf a; cd /x && bash -lc 'cd y; rm b' ; sbx -w /w 'pnpm add z'; sbx 'ls s'; node /p/sbx.js -w /w 'ls n'; eval "ls q"; ls | xargs -0 rm -rf`), [
+  assert.deepEqual(walked(`FOO=1 sudo -u me rm -rf a; cd /x && bash -lc 'cd y; rm b' ; eval "ls q"; ls | xargs -0 rm -rf`), [
     'rm -rf a',
     'cd /x',
     'bash -lc cd y; rm b',
     'cd y',
     'rm b',
-    'sbx -w /w pnpm add z',
-    'pnpm add z',
-    'sbx ls s',
-    'ls s',
-    'node /p/sbx.js -w /w ls n',
-    'ls n',
     'eval ls q',
     'ls q',
     'ls',
