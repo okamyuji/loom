@@ -224,6 +224,7 @@ test('pushedRefs は git に問い合わせて、push で送るローカルの r
     ['git push origin other', ['refs/heads/other']],
     ['git push origin "other"', ['refs/heads/other']],
     ['git push origin other:x', ['refs/heads/other']],
+    ['git push origin other:x--e', ['refs/heads/other']],
     ['git push origin tag v1', ['refs/tags/v1']],
     ['git push origin --delete feat', []],
     ['git push origin main', []],

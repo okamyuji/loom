@@ -79,7 +79,12 @@ function matchPush(cmd) {
 // push で送るローカルの ref を、git 自身に dry-run で聞く。旗の省略形、値を取る旗、push.default や
 // mirror の設定、`tag <name>` を自前で読むと、点検のたびに読み漏れが見つかった。
 // --no-verify は pre-push hook（E2E など）を問い合わせで二重に走らせないため。問い合わせられないときは null。
+// porcelain で送る ref の行。= は送る物が無いので外す。
+// Stryker disable next-line Regex: ref の行のほかにタブを含む行は無い
+const REF_LINE = /^[ +\-*!]\t/;
+
 function pushedRefs(root, m) {
+  // Stryker disable next-line Regex: ref の名前に引用符は入らないので、途中の引用符はどちらの形でも git に拒まれる
   const words = (m.args.match(/\S+/g) ?? []).map((w) => w.replace(/^(['"])(.*)\1$/, '$2'));
   // hook は push の承認より先に走る。--receive-pack と --exec（省略形も）は手元でコマンドを走らせるので、問い合わせない。
   if (words.some((w) => /^--(rece|e)/.test(w))) return null;
@@ -87,13 +92,15 @@ function pushedRefs(root, m) {
   const r = spawnSync('git', ['-C', root, '-c', 'protocol.ext.allow=never', 'push', '--dry-run', '--porcelain', '--no-verify', ...words], {
     encoding: 'utf8',
     timeout: 60000,
+    // 端末の中で動くと、git は /dev/tty に直接パスワードを求めて止まる。試験には資格情報を求める remote が無い。
+    // Stryker disable next-line ObjectLiteral,StringLiteral
     env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
   });
   if (r.status !== 0) return null;
   // porcelain の行は「旗<TAB>送り元:送り先<TAB>要約」。= は送る物が無い ref。削除は送り元が空で、送るコミットは無い。
   return r.stdout
     .split('\n')
-    .filter((line) => /^[ +\-*!]\t/.test(line))
+    .filter((line) => REF_LINE.test(line))
     .map((line) => line.split('\t')[1].split(':')[0])
     .filter(Boolean);
 }

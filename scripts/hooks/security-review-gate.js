@@ -52,7 +52,6 @@ function readMarker(root) {
 // quotePath を切らないと、git は ASCII 以外の名前を "\346..." の形で出し、拡張子で判定できない
 function pushesCode(root, refs) {
   if (refs === null) return true;
-  if (refs.length === 0) return false;
   const out = gitOut(root, ['-c', 'core.quotePath=false', 'log', '--name-only', '--format=', ...refs, '--not', '--remotes']);
   if (out === null) return true;
   return out.split('\n').some((f) => f.trim() && !NON_CODE.test(f.trim()));
