@@ -75,7 +75,8 @@ test('上限を超えても根本原因を書けば自動で1つずつ2回まで
     const r = review(home, `${SOURCE}\n${ROOT}`);
     assert.equal(r.code, 0, r.stderr);
     assert.match(context(r), new RegExp(`根本原因の引き上げ ${n}/2`));
-    assert.match(context(r), n === 1 ? /根本原因の引き上げは残り1回/ : /次のレビュー呼び出しはブロックされます/);
+    assert.match(context(r), n === 1 ? /根本原因の引き上げは残り1回です/ : /根本原因の引き上げは使い切りました/);
+    assert.doesNotMatch(context(r), /ブロック/);
     assert.doesNotMatch(r.stderr, /上げました/);
     const s = JSON.parse(fs.readFileSync(statePath(home), 'utf8'));
     assert.equal(s.budget, 5 + n);
@@ -370,12 +371,13 @@ test('上限ちょうどのラウンドは、根本原因の引き上げが残�
   const home = newHome();
   for (let i = 1; i <= 4; i++) {
     const below = review(home, i >= 4 ? `${SOURCE}\n${ROOT}` : SOURCE);
-    assert.doesNotMatch(context(below), /これが/, `round ${i}`);
+    assert.match(context(below), /一次情報で示すこと。$/, `round ${i}`);
     edit(home);
   }
   const r = review(home, `${SOURCE}\n${ROOT}`);
   assert.equal(r.code, 0);
-  assert.match(context(r), /根本原因を書かない依頼はブロックされます/);
+  assert.match(context(r), /根本原因の引き上げは残り2回です/);
+  assert.doesNotMatch(context(r), /ブロック/);
 });
 
 test('上限ちょうどのラウンドで根本原因の引き上げを使い切っていれば、次は止まると伝える', () => {
@@ -384,8 +386,8 @@ test('上限ちょうどのラウンドで根本原因の引き上げを使い�
   fs.writeFileSync(statePath(home), JSON.stringify({ round: 6, dirty: true, budget: 7, rootCauseRaised: 2 }));
   const r = review(home, `${SOURCE}\n${ROOT}`);
   assert.equal(r.code, 0);
-  assert.match(context(r), /次のレビュー呼び出しはブロックされます/);
-  assert.doesNotMatch(context(r), /引き上げは残り/);
+  assert.match(context(r), /根本原因の引き上げは使い切りました/);
+  assert.doesNotMatch(context(r), /引き上げは残り|ブロック/);
 });
 
 test('必須レビューの上限ちょうどの案内は、必須レビューの自動の引き上げの残りを伝え、根本原因に触れない', () => {
@@ -394,12 +396,23 @@ test('必須レビューの上限ちょうどの案内は、必須レビュー�
   const left = [2, 1];
   for (const n of left) {
     const r = securityReview(home);
-    assert.match(context(r), new RegExp(`必須レビューの自動の引き上げは残り${n}回`));
-    assert.doesNotMatch(context(r), /根本原因/);
+    assert.match(context(r), new RegExp(`必須レビューの自動の引き上げは残り${n}回です`));
+    assert.doesNotMatch(context(r), /根本原因|ブロック/);
     edit(home);
   }
   const r = securityReview(home);
-  assert.match(context(r), /次のレビュー呼び出しはブロックされます/);
+  assert.match(context(r), /必須レビューの自動の引き上げは使い切りました/);
+  assert.doesNotMatch(context(r), /根本原因|ブロック/);
+});
+
+test('状態ファイルの無い初回の必須レビューが上限ちょうどなら、自動の引き上げは残り3回と伝える', () => {
+  const home = newHome();
+  const r = run(home, 'check', {
+    tool_name: 'Agent',
+    tool_input: { subagent_type: 'security-reviewer', prompt: `push 範囲 main..HEAD を見て。${SOURCE}` },
+  }, { CLAUDE_REVIEW_ROUND_BUDGET: '1' });
+  assert.equal(r.code, 0, r.stderr);
+  assert.match(context(r), /必須レビューの自動の引き上げは残り3回です/);
 });
 
 test('必須レビューでも、引き上げを知らせる文はどの上限にも止められなかったときだけ出す', () => {
@@ -420,6 +433,7 @@ test('上限で止めたときの案内は、許可の写しに Write の道具�
   const r = review(home, SOURCE);
   assert.match(r.stderr, /Write の道具/);
   assert.match(r.stderr, /根本原因を特定して直し/);
+  assert.match(r.stderr, /改行、タブ、引用符、バックスラッシュは JSON の規則でエスケープ/);
   assert.doesNotMatch(r.stderr, /node -e/);
 });
 

@@ -344,14 +344,13 @@ function enforceLimits(p, rootCauseRound, text, mandatory) {
   }
 }
 
-// 上限ちょうどのラウンドで、次の呼び出しがどうなるかを伝える。必須レビューは根本原因の引き上げを使わない
+// 上限ちょうどのラウンドで、この種類のレビューの引き上げがあと何回あるかを伝える。
+// 次の呼び出しが止まるかは、次の依頼の種類（必須か、根本原因を書いたか）で決まるので、ここでは言い切らない。
 function nextCallNote(state, mandatory) {
   const [used, max, label] = mandatory
     ? [state.autoRaised || 0, MAX_AUTO_RAISE, 'push 前の必須レビューの自動の引き上げ']
     : [state.rootCauseRaised || 0, MAX_ROOT_CAUSE_RAISE, '根本原因の引き上げ'];
-  if (used >= max) return '次のレビュー呼び出しはブロックされます。';
-  const blocked = mandatory ? '次のレビュー呼び出しのうち、push 前の必須レビュー以外の依頼はブロックされます' : '次のレビュー呼び出しのうち、根本原因を書かない依頼はブロックされます';
-  return `${blocked}（${label}は残り${max - used}回）。`;
+  return used >= max ? `${label}は使い切りました。` : `${label}は残り${max - used}回です。`;
 }
 
 function lastRoundNote(where, nextRound, budget, state, mandatory) {
@@ -401,7 +400,7 @@ function overBudgetMessage(where, s, statePath, mandatory) {
     'それでも上限を上げるのは、利用者が打った発言で許可したときだけです。報告のあと、続けてよいかを利用者に問い、「あと2ラウンド続けてよい」のように文で答えてもらいます。',
     '許可と数えるのは「ラウンド」か「上限」を含む、利用者が自分で打った発言だけです。選択肢の画面の答えと、入力の提案を受け入れた文は数えません。',
     `その発言を丸ごと grantedBy に写します。Read の道具で ${statePath} を読み、Write の道具で budget と grantedBy だけを変えた JSON を書きます。`,
-    'grantedBy は JSON の文字列として、日本語はそのまま書きます（エスケープするのは改行と引用符だけ）。bypass-guard.js が会話の記録と照らし合わせます。',
+    'grantedBy は JSON の文字列として書きます。日本語はそのまま書き、改行、タブ、引用符、バックスラッシュは JSON の規則でエスケープします。bypass-guard.js が会話の記録と照らし合わせます。',
     'これ以外の理由で上げることは禁止です。',
   ];
 }
