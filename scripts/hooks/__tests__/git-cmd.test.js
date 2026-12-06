@@ -242,6 +242,19 @@ test('pushedRefs は旗の値、省略形、設定による既定の送り先も
   assert.deepEqual(refsOf(work, 'git push origin'), ['refs/heads/feat']);
 });
 
+test('pushedRefs は引用符の中の旗、tag という名のタグ、: の refspec を git の読み方で扱う', () => {
+  const work = makeRepo();
+  git(work, 'tag', 'tag');
+  git(work, 'config', 'push.default', 'matching');
+  git(work, 'switch', '-q', 'feat');
+  // 引用符の中の --delete で送る ref が消えて検査を抜けないこと（問い合わせられなければ null で止まる）
+  const quoted = refsOf(work, 'git push -o "x --delete y" origin feat');
+  assert.ok(quoted === null || quoted.includes('refs/heads/feat'), String(quoted));
+  assert.deepEqual(refsOf(work, 'git push origin tag tag'), ['refs/tags/tag']);
+  assert.ok(refsOf(work, 'git push origin :').includes('refs/heads/feat'));
+  assert.ok(refsOf(work, 'git push origin +:').includes('refs/heads/feat'));
+});
+
 test('pushedRefs は git に問い合わせられないとき null を返す', () => {
   const work = makeRepo();
   assert.strictEqual(refsOf(work, 'git push nowhere other'), null);
