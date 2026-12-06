@@ -37,49 +37,43 @@ test('既知の環境変数とチルダは展開し、ほかの展開は dynamic
   assert.equal(parse("echo '~/x'", { HOME: '/h' })[0][1].text, '~/x');
 });
 
-test('walk は前置きを外し、cd の移動先と、包んだコマンドの中身をたどる', () => {
+const walked = (src, env = {}) => {
   const seen = [];
-  walk(`FOO=1 sudo -u me rm -rf a; cd /x && bash -lc 'cd y; rm b' ; sbx -w /w 'pnpm add z'; eval "ls q"; ls | xargs -0 rm -rf`, '/c', { HOME: '/h' }, (words, cwd) =>
-    seen.push([words.map((w) => w.text).join(' '), cwd])
-  );
-  assert.deepEqual(seen, [
-    ['rm -rf a', '/c'],
-    ['cd /x', '/c'],
-    ['bash -lc cd y; rm b', '/x'],
-    ['cd y', '/x'],
-    ['rm b', '/x/y'],
-    ['sbx -w /w pnpm add z', '/x'],
-    ['pnpm add z', '/w'],
-    ['eval ls q', '/x'],
-    ['ls q', '/x'],
-    ['ls', '/x'],
-    ['rm -rf', '/x'],
+  walk(src, env, (words) => seen.push(words.map((w) => w.text).join(' ')));
+  return seen;
+};
+
+test('walk は前置きを外し、包んだコマンドの中身をたどる', () => {
+  assert.deepEqual(walked(`FOO=1 sudo -u me rm -rf a; cd /x && bash -lc 'cd y; rm b' ; sbx -w /w 'pnpm add z'; sbx 'ls s'; node /p/sbx.js -w /w 'ls n'; eval "ls q"; ls | xargs -0 rm -rf`), [
+    'rm -rf a',
+    'cd /x',
+    'bash -lc cd y; rm b',
+    'cd y',
+    'rm b',
+    'sbx -w /w pnpm add z',
+    'pnpm add z',
+    'sbx ls s',
+    'ls s',
+    'node /p/sbx.js -w /w ls n',
+    'ls n',
+    'eval ls q',
+    'ls q',
+    'ls',
+    'rm -rf',
   ]);
 });
 
-test('行き先を展開できない cd では、場所を変えない', () => {
-  const seen = [];
-  walk('cd /x; cd $UNSET; ls; cd -; pwd', '/c', {}, (_words, cwd) => seen.push(cwd));
-  assert.deepEqual(seen, ['/c', '/x', '/x', '/x', '/x']);
-});
-
-test('サブシェルを抜けたら場所を戻し、予約語の後ろのコマンドを読む', () => {
-  const seen = [];
-  walk("(cd /y; ls) ; pwd; if x; then rm a; fi; { cd /z; }; ls; echo '{' b; 'then' q", '/c', {}, (words, cwd) =>
-    seen.push([words.map((w) => w.text).join(' '), cwd])
-  );
-  assert.deepEqual(seen, [
-    ['cd /y', '/c'],
-    ['ls', '/y'],
-    ['pwd', '/c'],
-    ['x', '/c'],
-    ['rm a', '/c'],
-    ['fi', '/c'],
-    ['cd /z', '/c'],
-    ['}', '/z'],
-    ['ls', '/z'],
-    ['echo { b', '/z'],
-    ['then q', '/z'],
+test('サブシェルの中と、予約語の後ろのコマンドを読む。引用した予約語は外さない', () => {
+  assert.deepEqual(walked("(cd /y; ls) ; if x; then rm a; fi; { cd /z; }; echo '{' b; 'then' q"), [
+    'cd /y',
+    'ls',
+    'x',
+    'rm a',
+    'fi',
+    'cd /z',
+    '}',
+    'echo { b',
+    'then q',
   ]);
 });
 
@@ -87,6 +81,6 @@ test('入れ子が深すぎる中身は、それ以上たどらない', () => {
   let src = 'rm x';
   for (let i = 0; i < 20; i++) src = `bash -c ${JSON.stringify(src)}`;
   let n = 0;
-  walk(src, '/c', {}, () => n++);
+  walk(src, {}, () => n++);
   assert.ok(n <= 9);
 });

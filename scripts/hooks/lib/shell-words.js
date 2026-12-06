@@ -287,52 +287,38 @@ function stripPrefixes(words) {
   return words.slice(k);
 }
 
-function shellInner(words, cwd) {
+function shellInner(words) {
   for (let k = 1; k < words.length && words[k].text.startsWith('-'); k++) {
-    if (/^-[a-zA-Z]*c[a-zA-Z]*$/.test(words[k].text)) return words[k + 1] ? [words[k + 1].text, cwd] : null;
+    if (/^-[a-zA-Z]*c[a-zA-Z]*$/.test(words[k].text)) return words[k + 1]?.text ?? null;
   }
   return null;
 }
 
-function sbxInner(words, k, cwd) {
-  if (words[k]?.text !== '-w' || !words[k + 1]) return words[k] ? [words[k].text, cwd] : null;
-  return words[k + 2] ? [words[k + 2].text, path.resolve(cwd, words[k + 1].text)] : null;
+// sbx [-w 場所] '中身'
+function sbxInner(words, k) {
+  if (words[k]?.text === '-w') k += 2;
+  return words[k]?.text ?? null;
 }
 
-// 包んだコマンドの中身。[中身の文字列, 中身を動かす場所] か null
-function inner(words, cwd) {
+// 包んだコマンドの中身の文字列か null
+function inner(words) {
   const name = path.basename(words[0].text);
-  if (SHELLS.has(name)) return shellInner(words, cwd);
-  if (name === 'eval') return [words.slice(1).map((x) => x.text).join(' '), cwd];
-  if (name === 'sbx') return sbxInner(words, 1, cwd);
-  if (name === 'node' && /sbx\.js$/.test(words[1]?.text ?? '')) return sbxInner(words, 2, cwd);
+  if (SHELLS.has(name)) return shellInner(words);
+  if (name === 'eval') return words.slice(1).map((x) => x.text).join(' ');
+  if (name === 'sbx') return sbxInner(words, 1);
+  if (name === 'node' && /sbx\.js$/.test(words[1]?.text ?? '')) return sbxInner(words, 2);
   return null;
 }
 
-function nextDir(words, dir, env) {
-  const to = words[1];
-  if (!to) return env.HOME ?? dir;
-  return to.dynamic || to.text === '-' ? dir : path.resolve(dir, to.text);
-}
-
-// コマンドを順にたどり、visit(語, そのコマンドが動く場所) を呼ぶ。cd の移動先と、包んだコマンドの中身も追う。
-// 括弧のサブシェルを抜けたら、その中の cd の前の場所へ戻す。
-function walk(src, cwd, env, visit, depth = 0) {
-  let dir = cwd;
-  const saved = [];
+// コマンドを順にたどり、前置きを外した語の並びで visit を呼ぶ。包んだコマンドの中身もたどる。
+function walk(src, env, visit, depth = 0) {
   for (const raw of parse(src, env)) {
-    if (raw === OPEN) saved.push(dir);
-    if (raw === CLOSE) dir = saved.pop() ?? dir;
     if (typeof raw === 'string') continue;
     const words = stripPrefixes(raw);
     if (!words.length) continue;
-    visit(words, dir);
-    if (words[0].text === 'cd') {
-      dir = nextDir(words, dir, env);
-      continue;
-    }
-    const sub = depth < MAX_DEPTH ? inner(words, dir) : null;
-    if (sub) walk(sub[0], sub[1], env, visit, depth + 1);
+    visit(words);
+    const sub = depth < MAX_DEPTH ? inner(words) : null;
+    if (sub !== null) walk(sub, env, visit, depth + 1);
   }
 }
 
