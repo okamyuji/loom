@@ -28,6 +28,13 @@ function shape(verbs) {
 }
 
 const gitWord = binWord('git');
+const BYPASS_MARK = /^#\s*[a-z]+-ok\s*$/;
+
+// 末尾の回避の印を外す。最後の # から後ろだけを ^ つきで調べるので、時間は入力の長さに比例する
+function stripBypass(cmd) {
+  const i = cmd.lastIndexOf('#');
+  return i > 0 && /\s/.test(cmd[i - 1]) && BYPASS_MARK.test(cmd.slice(i)) ? cmd.slice(0, i) : cmd;
+}
 // 引数に置けない文字。push は括弧も止める。commit は -m "..." の引用符と括弧を許す。
 // バックスラッシュは引用符を打ち消して、引用符の値を外す処理をずらすので、どちらの動詞でも止める
 const BAD_ARGS = { push: /[;&|$`<>()\n\\]/, commit: /[;&|$`<>\n\\]/ };
@@ -36,7 +43,9 @@ const MESSAGE = 'push と commit は `git [-C <絶対パス>] push|commit ...` �
 
 // 当たりのとき、[0] は全体、[3] は -C の絶対パス（無ければ undefined）、[4] は動詞。
 // 形に合わないとき、problem に止める理由を入れる。合うときは null。
-function matchGit(cmd, verbs) {
+function matchGit(raw, verbs) {
+  // 各門の回避の印（# security-ok など）はシェルのコメントで動かないので、形の判定から外す。外さないと # を glob として止め、印が使えない
+  const cmd = stripBypass(raw);
   if (!gitWord.test(cmd)) return null;
   const verb = verbWord(verbs).exec(cmd);
   if (!verb) return null;

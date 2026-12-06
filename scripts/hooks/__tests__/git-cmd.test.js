@@ -28,6 +28,15 @@ test('許す形（git [-C 絶対パス] push|commit ...、rtk 前置き）は通
   assert.equal(problemOf(matchGit('rtk git commit --amend --no-edit', 'commit|push')), null);
 });
 
+test('末尾の回避の印（# security-ok など）は形の判定から外し、ほかのコメントは止める', () => {
+  assert.equal(blocked('git -C /r/x push -u origin b # security-ok'), false);
+  assert.equal(blocked('git push origin main # gitleaks-ok'), false);
+  assert.equal(matchPush('git -C /r/x push # security-ok')[3], '/r/x');
+  assert.equal(blocked('git push origin main # just a note'), true);
+  assert.equal(blocked('git push # security-ok; rm -rf x'), true);
+  assert.equal(blocked('git push origin a#security-ok'), true);
+});
+
 test('-C の絶対パスと動詞を返す', () => {
   const m = matchPush('git -C /x/y push origin main');
   assert.equal(m[3], '/x/y');
