@@ -84,23 +84,24 @@ function matchPush(cmd) {
 // Stryker disable next-line Regex: ref の行のほかにタブを含む行は無い
 const REF_LINE = /^[ +\-*!]\t/;
 
-// 次の語を値に取る旗。--recurse-submodules も値を取るが、--dry-run を値にすると git が拒む。
-const VALUE_OPTIONS = ['--push-option', '--repo'];
+// 問い合わせに渡してよい旗。値を取らず、porcelain の出力を消さない。完全一致だけを許す。
+// 省略形（--al）、短い旗の連結（-4o）、値を取る旗（-o、--repo）、打ち消し（--no-dry-run）、出力を消す旗（-q）を
+// 1つずつ読み分けると、点検のたびに、後ろに足す --dry-run を値として飲み込む形や検査を抜ける形が見つかった。
+const PROBE_FLAGS = new Set([
+  '-u', '--set-upstream', '-f', '--force', '--force-with-lease', '--force-if-includes', '--no-verify', '--atomic',
+  '--follow-tags', '-v', '--verbose', '--all', '--tags', '-d', '--delete',
+]);
 
-function takesNextWord(w) {
-  // Stryker disable next-line Regex: 末尾の o の後に文字が続く短い旗の連結は git が拒むので、$ の有無で結果は変わらない
-  if (/^-[A-Za-z]*o$/.test(w)) return true;
-  return !w.includes('=') && VALUE_OPTIONS.some((o) => o.startsWith(w));
+function probeFlag(w) {
+  return PROBE_FLAGS.has(w) || w.startsWith('--force-with-lease=');
 }
 
 function pushedRefs(root, m) {
   // Stryker disable next-line Regex: ref の名前に引用符は入らないので、途中の引用符はどちらの形でも git に拒まれる
   const words = (m.args.match(/\S+/g) ?? []).map((w) => w.replace(/^(['"])(.*)\1$/, '$2'));
-  // hook は push の承認より先に走る。--receive-pack と --exec（省略形も）は手元でコマンドを走らせるので、問い合わせない。
-  // -- の後ろに足す --dry-run は refspec と読まれ、git が不正な refspec として拒む（試験で確かめる）。
-  if (words.some((w) => /^--(rece|e)/.test(w))) return null;
-  // 最後の語が値を取る旗（省略形、短い旗の連結の末尾の o も）なら、後ろに足す --dry-run がその値になり本物の push になる。
-  if (words.length > 0 && takesNextWord(words.at(-1))) return null;
+  // 一覧に無い旗は問い合わせない。hook は push の承認より先に走るので、--receive-pack や --exec のように
+  // 手元でコマンドを走らせる旗も、ここで止まる。
+  if (words.some((w) => w.startsWith('-') && !probeFlag(w))) return null;
   // ext:: の送り先もコマンドを走らせる。git の既定でも使えないが、設定で開けられていても問い合わせでは使わない。
   const r = spawnSync('git', ['-C', root, '-c', 'protocol.ext.allow=never', 'push', ...words, '--dry-run', '--porcelain', '--no-verify'], {
     encoding: 'utf8',

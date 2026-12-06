@@ -232,46 +232,43 @@ test('pushedRefs は git に問い合わせて、push で送るローカルの r
   for (const [cmd, refs] of cases) assert.deepEqual(refsOf(work, cmd).sort(), refs, cmd);
 });
 
-test('pushedRefs は旗の値、省略形、設定による既定の送り先も git の読み方で返す', () => {
-  const work = makeRepo();
-  git(work, 'switch', '-q', 'feat');
-  assert.deepEqual(refsOf(work, 'git push --recurse-submodules check origin'), ['refs/heads/feat']);
-  assert.ok(refsOf(work, 'git push --al origin').includes('refs/heads/other'));
-  git(work, 'switch', '-q', 'main');
-  git(work, 'config', 'push.default', 'matching');
-  assert.deepEqual(refsOf(work, 'git push origin'), ['refs/heads/feat']);
-});
-
-test('pushedRefs は引用符の中の旗、tag という名のタグ、: の refspec を git の読み方で扱う', () => {
+test('pushedRefs は設定による既定の送り先、tag という名のタグ、: の refspec を git の読み方で返す', () => {
   const work = makeRepo();
   git(work, 'tag', 'tag');
-  git(work, 'config', 'push.default', 'matching');
-  git(work, 'switch', '-q', 'feat');
-  // 引用符の中の --delete で送る ref が消えて検査を抜けないこと（問い合わせられなければ null で止まる）
-  const quoted = refsOf(work, 'git push -o "x --delete y" origin feat');
-  assert.ok(quoted === null || quoted.includes('refs/heads/feat'), String(quoted));
   assert.deepEqual(refsOf(work, 'git push origin tag tag'), ['refs/tags/tag']);
+  git(work, 'config', 'push.default', 'matching');
+  assert.deepEqual(refsOf(work, 'git push origin'), ['refs/heads/feat']);
   assert.ok(refsOf(work, 'git push origin :').includes('refs/heads/feat'));
   assert.ok(refsOf(work, 'git push origin +:').includes('refs/heads/feat'));
 });
 
-test('pushedRefs は打ち消しの旗があっても dry-run の porcelain で問い合わせ、push しない', () => {
+test('pushedRefs は値を取らないよく使う旗だけを通す', () => {
   const work = makeRepo();
-  const before = git(work, 'ls-remote', 'origin', 'feat');
-  assert.deepEqual(refsOf(work, 'git push --no-porcelain origin feat'), ['refs/heads/feat']);
-  assert.deepEqual(refsOf(work, 'git push --no-dry-run origin feat'), ['refs/heads/feat']);
-  assert.strictEqual(git(work, 'ls-remote', 'origin', 'feat'), before);
-  // 最後が値を取る旗なら、後ろに足す --dry-run がその値になって本物の push になるので、問い合わせない
+  for (const flag of ['-u', '--set-upstream', '-f', '--force', '--force-with-lease', '--force-with-lease=feat',
+    '--force-if-includes', '--no-verify', '--atomic', '--follow-tags', '-v', '--verbose']) {
+    assert.deepEqual(refsOf(work, `git push ${flag} origin feat`), ['refs/heads/feat'], flag);
+  }
+  assert.ok(refsOf(work, 'git push --all origin').includes('refs/heads/other'));
+  assert.ok(refsOf(work, 'git push --tags origin').includes('refs/tags/v1'));
+  assert.deepEqual(refsOf(work, 'git push -d origin feat'), []);
+});
+
+test('pushedRefs はほかの旗を含む push を問い合わせずに null を返し、本物の push にしない', () => {
+  const work = makeRepo();
   // GitHub と同じく push options を受け付ける remote にする（受け付けないと git がそこで失敗して試せない）
   git(path.join(work, '..', 'remote.git'), 'config', 'receive.advertisePushOptions', 'true');
-  for (const cmd of ['git push origin feat -o', 'git push origin feat -fo', 'git push origin feat --push-opt', 'git push origin feat --recurse-submodules', 'git push origin feat --repo']) {
+  const before = git(work, 'ls-remote', 'origin');
+  for (const cmd of [
+    'git push origin feat -o', 'git push origin feat -4o', 'git push origin feat -6o', 'git push origin feat -fo',
+    'git push origin feat --push-opt', 'git push origin feat --repo', 'git push --no-dry-run origin feat',
+    'git push --no-porcelain origin feat', 'git push --al origin', 'git push -o "x --delete y" origin feat',
+    'git push --recurse-submodules check origin feat', 'git push origin -- feat',
+    // -q は porcelain の出力も消し、送る ref が空に見える
+    'git push -q origin feat', 'git push --quiet origin feat',
+  ]) {
     assert.strictEqual(refsOf(work, cmd), null, cmd);
   }
-  assert.strictEqual(git(work, 'ls-remote', 'origin', 'feat'), before);
-  // 末尾が -o の refspec は旗ではない
-  assert.deepEqual(refsOf(work, 'git push origin feat:x-o'), ['refs/heads/feat']);
-  // -- の後ろに足した旗は refspec と読まれるので、問い合わせない
-  assert.strictEqual(refsOf(work, 'git push origin -- feat'), null);
+  assert.strictEqual(git(work, 'ls-remote', 'origin'), before);
 });
 
 test('pushedRefs は git に問い合わせられないとき null を返す', () => {
