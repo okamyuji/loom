@@ -17,6 +17,8 @@ const SEP = String.raw`\s'"\`;&|()<>`;
 // [1] 置き場より下の部分（無ければ空）
 const STORE = new RegExp(String.raw`\.claude\/(?:state|plugins\/data\/loom-[^\/${SEP}]+)((?:\/[^${SEP}]*)?)(?=$|[${SEP}])`, 'g');
 const RAISE = /^\/review-rounds\//;
+// glob で置き場を指す形（rm -rf ~/.claude/state*）。[1] は plugins/data/ の下か、[2] は glob を含む語
+const STORE_GLOB = new RegExp(String.raw`\.claude\/((?:plugins\/data\/)?)([^\/${SEP}]*[*?[][^\/${SEP}]*)`, 'g');
 // 値は JSON か JS の文字列。複数行とエスケープした引用符を含みうるので、バックスラッシュの対ごと読む
 const GRANTED = /grantedBy["']?\s*[:=]\s*(["'])((?:\\.|(?!\1)[^\\])*)\1/;
 const ESCAPED = { n: '\n', t: '\t', r: '\r' };
@@ -34,8 +36,9 @@ const GRANT_REASON = 'review-rounds/ を書き換えるのは、利用者が打�
 const shortFlagHas = (w, ch) => /^-[a-zA-Z]+$/.test(w) && w.includes(ch);
 
 const RULES = {
-  push: (args) => args.some((w) => w === '--force' || shortFlagHas(w, 'f'))
-    && '素の push --force / -f は止めます。--force-with-lease を使ってください。',
+  // refspec の先頭の + は、その ref だけを強制で上書きする
+  push: (args) => args.some((w) => w === '--force' || shortFlagHas(w, 'f') || w.startsWith('+'))
+    && '素の push --force / -f と + で始まる refspec は止めます。--force-with-lease を使ってください。',
   reset: (args) => args.includes('--hard')
     && 'git reset --hard は止めます。変更を退避するなら git stash を使ってください。',
   clean: (args) => args.some((w) => w === '--force' || shortFlagHas(w, 'f'))
@@ -68,9 +71,18 @@ function gitProblem(command) {
   return reason;
 }
 
-// 文字列に現れる置き場ごとに、review-rounds/ の下の書き換えなら true を返す
+// glob の語のうち、展開すると置き場になりうるもの。glob の前の文字が置き場の名前の頭と合うかで決める。
+// loom- で始まる語は STORE がそのまま捕まえる
+function globReachesStore([, underData, word]) {
+  const head = word.split(/[*?[]/)[0];
+  const names = underData ? ['loom-'] : ['state', 'plugins'];
+  return names.some((n) => n.startsWith(head));
+}
+
+// 文字列に現れる置き場ごとに、review-rounds/ の下の書き換えなら true を返す。glob で指す置き場は false
 function storeHits(text) {
-  return [...text.matchAll(STORE)].map((m) => RAISE.test(m[1]));
+  const globs = [...text.matchAll(STORE_GLOB)].filter(globReachesStore).map(() => false);
+  return [...text.matchAll(STORE)].map((m) => RAISE.test(m[1])).concat(globs);
 }
 
 // 許可と数えるのは、ラウンドか上限に触れた発言を丸ごと写したときだけ。発言の一部（「ok」「はい」）を切り出させない。
