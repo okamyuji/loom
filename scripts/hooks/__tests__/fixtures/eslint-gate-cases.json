@@ -1,0 +1,490 @@
+[
+ {
+  "command": "pnpm add -D eslint",
+  "block": true
+ },
+ {
+  "command": "pnpm add -D \"eslint\"",
+  "block": true
+ },
+ {
+  "command": "p\\npm add -D eslint",
+  "block": true
+ },
+ {
+  "command": "pnpm add -D $'eslint'",
+  "block": true
+ },
+ {
+  "command": "bash -lc 'pnpm add -D eslint'",
+  "block": true
+ },
+ {
+  "command": "zsh -c \"pnpm add -D eslint\"",
+  "block": true
+ },
+ {
+  "command": "(pnpm add -D eslint)",
+  "block": true
+ },
+ {
+  "command": "{ pnpm add -D eslint; }",
+  "block": true
+ },
+ {
+  "command": "true && pnpm add -D eslint",
+  "block": true
+ },
+ {
+  "command": "echo x | xargs pnpm add -D eslint",
+  "block": true
+ },
+ {
+  "command": "pnpm --filter web add -D eslint",
+  "block": false
+ },
+ {
+  "command": "pnpm -C web add -D eslint",
+  "block": false
+ },
+ {
+  "command": "npm i -D eslint",
+  "block": true
+ },
+ {
+  "command": "npm install --save-dev eslint",
+  "block": true
+ },
+ {
+  "command": "yarn add -D eslint",
+  "block": true
+ },
+ {
+  "command": "bun add -d eslint",
+  "block": true
+ },
+ {
+  "command": "npm init @eslint/config",
+  "block": true
+ },
+ {
+  "command": "npm init @eslint/config@latest",
+  "block": true
+ },
+ {
+  "command": "pnpm create @eslint/config",
+  "block": true
+ },
+ {
+  "command": "npx eslint --init",
+  "block": true
+ },
+ {
+  "command": "pnpm dlx eslint --init",
+  "block": true
+ },
+ {
+  "command": "npm exec -- eslint --init",
+  "block": true
+ },
+ {
+  "command": "npx -y eslint --init",
+  "block": true
+ },
+ {
+  "command": "pnpm i -D @eslint/js typescript-eslint",
+  "block": true
+ },
+ {
+  "command": "npm i -D eslint-config-prettier",
+  "block": true
+ },
+ {
+  "command": "pnpm add prettier-plugin-tailwindcss",
+  "block": true
+ },
+ {
+  "command": "pnpm add -D eslint@^9",
+  "block": true
+ },
+ {
+  "command": "P=eslint; pnpm add -D $P",
+  "block": false
+ },
+ {
+  "command": "pnpm add -D $(echo eslint)",
+  "block": false
+ },
+ {
+  "command": "cd ../old && pnpm add -D eslint",
+  "block": true
+ },
+ {
+  "command": "cd sub && pnpm add -D eslint",
+  "block": true
+ },
+ {
+  "command": "GITC -m \"pnpm add -D eslint\"",
+  "block": false
+ },
+ {
+  "command": "echo 'pnpm add -D eslint'",
+  "block": false
+ },
+ {
+  "command": "cat <<EOF2\npnpm add -D eslint\nEOF2",
+  "block": false
+ },
+ {
+  "command": "gh pr create --body \"run pnpm add -D eslint\"",
+  "block": false
+ },
+ {
+  "command": "pnpm add -D oxlint oxfmt",
+  "block": false
+ },
+ {
+  "command": "grep eslint package.json",
+  "block": false
+ },
+ {
+  "command": "pnpm remove eslint",
+  "block": false
+ },
+ {
+  "command": "pnpm up eslint",
+  "block": false
+ },
+ {
+  "command": "npm i -D @typescript-eslint/parser",
+  "block": true
+ },
+ {
+  "command": "yarn global add eslint",
+  "block": false
+ },
+ {
+  "command": "corepack pnpm add -D eslint",
+  "block": true
+ },
+ {
+  "command": "pnpm add -D eslint 2>&1 | tail",
+  "block": true
+ },
+ {
+  "command": "pnpm add -D eslint > log.txt",
+  "block": true
+ },
+ {
+  "command": "pnpm add -D eslint &>/dev/null",
+  "block": true
+ },
+ {
+  "command": "sbx -w ~/x 'pnpm add -D eslint'",
+  "block": true
+ },
+ {
+  "command": "time pnpm add -D eslint",
+  "block": true
+ },
+ {
+  "command": "sudo -u me pnpm add -D eslint",
+  "block": true
+ },
+ {
+  "command": "env -i PATH=/bin pnpm add -D eslint",
+  "block": true
+ },
+ {
+  "command": "nohup pnpm add -D eslint &",
+  "block": true
+ },
+ {
+  "command": "if true; then pnpm add -D eslint; fi",
+  "block": true
+ },
+ {
+  "command": "for x in 1; do pnpm add -D eslint; done",
+  "block": true
+ },
+ {
+  "command": "while true; do pnpm add -D eslint; break; done",
+  "block": true
+ },
+ {
+  "command": "pnpm add -D esl\"\"int",
+  "block": true
+ },
+ {
+  "command": "npm i -D 'eslint'@9",
+  "block": true
+ },
+ {
+  "command": "pnpm add -D npm:eslint",
+  "block": false
+ },
+ {
+  "command": "pnpm add -D my-eslint@npm:eslint",
+  "block": false
+ },
+ {
+  "command": "bun x eslint --init",
+  "block": true
+ },
+ {
+  "command": "pnpx eslint --init",
+  "block": true
+ },
+ {
+  "command": "pnpm exec eslint --init",
+  "block": true
+ },
+ {
+  "command": "yarn create @eslint/config",
+  "block": true
+ },
+ {
+  "command": "npm create @eslint/config",
+  "block": true
+ },
+ {
+  "command": "npm init @eslint",
+  "block": false
+ },
+ {
+  "command": "! pnpm add -D eslint",
+  "block": true
+ },
+ {
+  "command": "pnpm add -D eslint && cd ../old",
+  "block": true
+ },
+ {
+  "command": "cd /tmp; cd - ; pnpm add -D eslint",
+  "block": true
+ },
+ {
+  "command": "x=$(pnpm add -D eslint)",
+  "block": false
+ },
+ {
+  "command": "echo `pnpm add -D eslint`",
+  "block": false
+ },
+ {
+  "command": "echo \"$(pnpm add -D eslint)\"",
+  "block": false
+ },
+ {
+  "command": "cat <(pnpm add -D eslint)",
+  "block": true
+ },
+ {
+  "command": "pnpm add -D eslint<<<x",
+  "block": true
+ },
+ {
+  "command": "FOO=1 pnpm add -D eslint",
+  "block": true
+ },
+ {
+  "command": "command -p pnpm add -D eslint",
+  "block": true
+ },
+ {
+  "command": "/opt/homebrew/bin/pnpm add -D eslint",
+  "block": true
+ },
+ {
+  "command": "exec pnpm add -D eslint",
+  "block": true
+ },
+ {
+  "command": "timeout 60 pnpm add -D eslint",
+  "block": true
+ },
+ {
+  "command": "nice -n 5 pnpm add -D eslint",
+  "block": true
+ },
+ {
+  "command": "xargs -n1 pnpm add -D <<< eslint",
+  "block": false
+ },
+ {
+  "command": "eval \"pnpm add -D eslint\"",
+  "block": true
+ },
+ {
+  "command": "eval 'cd ../old'; pnpm add -D eslint",
+  "block": true
+ },
+ {
+  "command": "pushd ../old; pnpm add -D eslint",
+  "block": true
+ },
+ {
+  "command": "git -C . status; npm i -D prettier",
+  "block": true
+ },
+ {
+  "command": "echo \"a#b\"; pnpm add -D eslint",
+  "block": true
+ },
+ {
+  "command": "echo x#y pnpm add -D eslint",
+  "block": true
+ },
+ {
+  "command": "echo foo # pnpm add -D eslint",
+  "block": false
+ },
+ {
+  "command": "echo ${x:-a}; pnpm add -D eslint",
+  "block": true
+ },
+ {
+  "command": "echo ${x:-}}; pnpm add -D eslint",
+  "block": true
+ },
+ {
+  "command": "echo \"${x:-\"q\"}\"; pnpm add -D eslint",
+  "block": true
+ },
+ {
+  "command": "echo $((1+2)); pnpm add -D eslint",
+  "block": true
+ },
+ {
+  "command": "arr=(a b); pnpm add -D eslint",
+  "block": true
+ },
+ {
+  "command": "[[ -f x ]] && pnpm add -D eslint",
+  "block": true
+ },
+ {
+  "command": "echo hi >&2; pnpm add -D eslint",
+  "block": true
+ },
+ {
+  "command": "f() { pnpm add -D eslint; }; f",
+  "block": true
+ },
+ {
+  "command": "npm i -D prettier --prefix ../old",
+  "block": true
+ },
+ {
+  "command": "pnpm add -D eslint --dir ../old",
+  "block": true
+ },
+ {
+  "command": "cd ~; pnpm add -D eslint",
+  "block": true
+ },
+ {
+  "command": "echo 'it'\\''s'; pnpm add -D eslint",
+  "block": true
+ },
+ {
+  "command": "echo \\\"; pnpm add -D eslint",
+  "block": true
+ },
+ {
+  "command": "echo \"a\\\"b\"; pnpm add -D eslint",
+  "block": true
+ },
+ {
+  "command": "echo $'a\\'b'; pnpm add -D eslint",
+  "block": true
+ },
+ {
+  "command": "cat <<'X' | sh\npnpm add -D eslint\nX",
+  "block": false
+ },
+ {
+  "command": "sh <<X\npnpm add -D eslint\nX",
+  "block": false
+ },
+ {
+  "command": "printf 'pnpm add -D eslint' | bash",
+  "block": false
+ },
+ {
+  "command": "echo \"pnpm add -D eslint\" | sh",
+  "block": false
+ },
+ {
+  "command": "(cd ../old && pnpm i); pnpm add -D eslint",
+  "block": true
+ },
+ {
+  "command": "(cd ../old); pnpm add -D eslint",
+  "block": true
+ },
+ {
+  "command": "cd ../old && pnpm i && cd - && pnpm add -D eslint",
+  "block": true
+ },
+ {
+  "command": "for d in web api; do (cd $d && pnpm add -D eslint); done",
+  "block": true
+ },
+ {
+  "command": "{ cd ../old; }; pnpm add -D eslint",
+  "block": true
+ },
+ {
+  "command": "cd -P ../old && pnpm add -D eslint",
+  "block": true
+ },
+ {
+  "command": "cd -- ../old && pnpm add -D eslint",
+  "block": true
+ },
+ {
+  "command": "npx --yes eslint --init",
+  "block": true
+ },
+ {
+  "command": "npm exec eslint -- --init",
+  "block": false
+ },
+ {
+  "command": "pnpm --dir pkg add -D eslint",
+  "block": false
+ },
+ {
+  "command": "then pnpm add -D eslint",
+  "block": true
+ },
+ {
+  "command": "cd ../old\npnpm add -D eslint",
+  "block": true
+ },
+ {
+  "command": "pnpm add -D eslint \\\n  prettier",
+  "block": true
+ },
+ {
+  "command": "pnpm add -D \\\n  eslint",
+  "block": true
+ },
+ {
+  "command": "npm -w pkg i -D prettier",
+  "block": false
+ },
+ {
+  "command": "pnpm --silent install",
+  "block": false
+ },
+ {
+  "command": "pnpm -r up eslint",
+  "block": false
+ },
+ {
+  "command": "yarn --cwd web add -D eslint",
+  "block": false
+ }
+]

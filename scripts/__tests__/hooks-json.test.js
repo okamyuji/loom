@@ -12,10 +12,9 @@ const h = (name) => `scripts/hooks/${name}`;
 // settings.json から移した項目。event、matcher、実行方法、スクリプト、引数、任意の timeout / async / statusMessage を持つ。
 // unwrap は sbx-unwrap-run.js 経由で呼ぶ項目。runner が無い項目はスクリプトを直接実行する。
 const EXPECTED = [
-  { event: 'PreToolUse', matcher: 'Bash', runner: 'node', script: h('home-bulk-delete-gate.js') },
   { event: 'PreToolUse', matcher: 'Bash|Agent|Task', runner: 'node', script: h('review-round-budget.js'), args: 'check' },
   { event: 'PreToolUse', matcher: 'Bash', runner: 'node', script: h('block-plain-vite.js') },
-  { event: 'PreToolUse', matcher: 'Bash', runner: 'node', script: h('block-eslint-prettier.js') },
+  { event: 'PreToolUse', matcher: 'Bash', runner: 'node', unwrap: true, script: h('block-eslint-prettier.js') },
   { event: 'PreToolUse', matcher: 'Bash', runner: 'node', unwrap: true, script: h('block-no-verify-precise.js') },
   { event: 'PreToolUse', matcher: 'Bash', runner: 'node', unwrap: true, script: h('ponytail-review-gate.js'), args: 'gate', timeout: 10 },
   { event: 'PreToolUse', matcher: 'Bash', runner: 'node', unwrap: true, script: h('security-review-gate.js'), args: 'gate', timeout: 10 },

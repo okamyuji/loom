@@ -2,15 +2,6 @@
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Bash",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/hooks/home-bulk-delete-gate.js\""
-          }
-        ]
-      },
-      {
         "matcher": "Bash|Agent|Task",
         "hooks": [
           {
@@ -33,7 +24,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/hooks/block-eslint-prettier.js\""
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/hooks/sbx-unwrap-run.js\" \"${CLAUDE_PLUGIN_ROOT}/scripts/hooks/block-eslint-prettier.js\""
           }
         ]
       },
