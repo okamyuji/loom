@@ -118,6 +118,66 @@ test('add より前のオプションを読み、-C や --dir の場所で判断
   assert.equal(runHook('pnpm -r up eslint', fresh).status, 0);
 });
 
+test('workspace を選ぶオプションは、そのフォルダがあればそこで判断する', () => {
+  const root = project({});
+  const web = path.join(root, 'web');
+  fs.mkdirSync(web);
+  fs.writeFileSync(path.join(web, 'package.json'), JSON.stringify({ devDependencies: { eslint: '^9' } }));
+  for (const cmd of [
+    'pnpm --filter web add -D eslint@^10',
+    'pnpm -F web add -D eslint@^10',
+    'npm -w web i -D eslint-plugin-x',
+    'npm --workspace web i -D eslint@^10',
+    'npm --workspace=web i -D eslint@^10',
+    'yarn workspace web add -D eslint@^10',
+  ]) {
+    assert.equal(runHook(cmd, root).status, 0, cmd);
+  }
+  const legacy = project({ eslint: '^9' });
+  fs.mkdirSync(path.join(legacy, 'app'));
+  fs.writeFileSync(path.join(legacy, 'app', 'package.json'), JSON.stringify({ name: 'app' }));
+  assert.equal(runHook('pnpm --filter app add -D eslint', legacy).status, 2);
+  assert.equal(runHook('yarn workspace app add eslint', legacy).status, 2);
+  assert.equal(runHook('pnpm --filter missing add -D eslint@^10', legacy).status, 0);
+});
+
+test('場所を変えるオプションは、= つきでも add の後ろでも読む', () => {
+  const legacy = project({ eslint: '^9' });
+  const fresh = project({});
+  for (const cmd of [
+    `pnpm --dir ${fresh} add -D eslint`,
+    `npm --prefix ${fresh} i eslint`,
+    `yarn --cwd ${fresh} add eslint`,
+    `pnpm --dir=${fresh} add -D eslint`,
+    `npm --prefix=${fresh} i eslint`,
+    `npm i eslint --prefix ${fresh}`,
+    `pnpm add eslint --dir ${fresh}`,
+  ]) {
+    assert.equal(runHook(cmd, legacy).status, 2, cmd);
+  }
+  assert.equal(runHook(`npm --prefix=${legacy} i eslint@^10`, fresh).status, 0);
+  assert.equal(runHook(`pnpm add -D eslint@^10 --dir ${legacy}`, fresh).status, 0);
+  assert.equal(runHook('npm --loglevel=silent i -D eslint', fresh).status, 2);
+});
+
+test('runner のサブコマンドより前のオプションと、npm install の別名も読む', () => {
+  const dir = project({});
+  for (const cmd of [
+    'pnpm -r exec eslint --init',
+    'pnpm -C x dlx eslint --init',
+    'pnpm --filter web exec eslint --init',
+    'npm -w web exec eslint -- --init',
+    'npm in eslint',
+    'npm isntall -D prettier',
+    'if false; then :; else pnpm add -D eslint; fi',
+    'if false; then :; elif pnpm add -D eslint; then :; fi',
+    'until pnpm add -D eslint; do :; done',
+    'while pnpm add -D eslint; do break; done',
+  ]) {
+    assert.equal(runHook(cmd, dir).status, 2, cmd);
+  }
+});
+
 test('括弧のサブシェルの中の cd は、外へ持ち越さない', () => {
   const legacy = project({ eslint: '^9' });
   const fresh = project({});

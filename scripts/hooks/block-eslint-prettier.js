@@ -7,34 +7,69 @@ const { walk } = require('./lib/shell-words');
 
 const FAMILY = /^(?:eslint|prettier|typescript-eslint|eslint-[\w.-]+|prettier-[\w.-]+|@eslint\/[\w.-]+|@typescript-eslint\/[\w.-]+|@prettier\/[\w.-]+)(?:@.*)?$/;
 const MANAGERS = new Set(['npm', 'pnpm', 'yarn', 'bun']);
-const ADD = new Set(['add', 'install', 'i']);
+// npm install の別名は npm install --help の aliases による
+const ADD = new Set(['add', 'install', 'i', 'in', 'ins', 'inst', 'insta', 'instal', 'isnt', 'isnta', 'isntal', 'isntall']);
 const INIT = new Set(['init', 'create']);
 
 const RUNNERS = new Set(['npx', 'bunx', 'pnpx']);
 const RUNNER_SUBS = new Set(['dlx', 'exec', 'x']);
-// パッケージマネージャーのオプションのうち、次の語を値に取るもの。DIR_OPTS は動く場所を変える
+// 次の語（または = の後ろ）を値に取るオプション。DIR_OPTS は動く場所を変え、WORKSPACE_OPTS は workspace を選ぶ
 const DIR_OPTS = new Set(['-C', '--dir', '--prefix', '--cwd']);
-const VALUE_OPTS = new Set(['--filter', '-F', '--workspace']);
+const WORKSPACE_OPTS = new Set(['--filter', '-F', '--workspace']);
 // npm の -w は --workspace <名前> だが、pnpm の -w は値を取らない --workspace-root
-const NPM_VALUE_OPTS = new Set(['-w']);
+const NPM_WORKSPACE_OPTS = new Set(['-w']);
 
-// 先頭の - で始まる語を外す。場所を変えるオプションがあれば、その場所も返す
-function dropOptions(texts, dir, manager) {
-  let k = 0;
+function isOption(t) {
+  return t.startsWith('-');
+}
+
+// texts[k] のオプションの名前と値と、それが占める語の数
+function readOption(texts, k, manager) {
+  const t = texts[k];
+  const eq = t.startsWith('--') ? t.indexOf('=') : -1;
+  const name = eq < 0 ? t : t.slice(0, eq);
+  const workspace = WORKSPACE_OPTS.has(name) || (manager === 'npm' && NPM_WORKSPACE_OPTS.has(name));
+  const takesValue = DIR_OPTS.has(name) || workspace;
+  if (eq >= 0) return { name, workspace, value: t.slice(eq + 1), width: 1 };
+  return { name, workspace, value: takesValue ? texts[k + 1] : undefined, width: takesValue ? 2 : 1 };
+}
+
+// workspace の名前をフォルダとして読む。名前とフォルダが違っても、usesFamily が上へたどって at の package.json を読む
+function workspaceDir(name, at) {
+  return path.resolve(at, name);
+}
+
+// オプションを外した語と、オプションが指す場所
+function readCommand(texts, dir, manager) {
+  const plain = [];
   let at = dir;
-  while (k < texts.length && texts[k].startsWith('-')) {
-    const takesValue = DIR_OPTS.has(texts[k]) || VALUE_OPTS.has(texts[k]) || (manager === 'npm' && NPM_VALUE_OPTS.has(texts[k]));
-    if (DIR_OPTS.has(texts[k]) && texts[k + 1]) at = path.resolve(dir, texts[k + 1]);
-    k += takesValue ? 2 : 1;
+  for (let k = 0; k < texts.length; ) {
+    if (!isOption(texts[k])) {
+      plain.push(texts[k++]);
+      continue;
+    }
+    const o = readOption(texts, k, manager);
+    if (o.value && DIR_OPTS.has(o.name)) at = path.resolve(dir, o.value);
+    else if (o.value && o.workspace) at = workspaceDir(o.value, at);
+    k += o.width;
   }
-  return { rest: texts.slice(k), at };
+  return { plain, at };
+}
+
+function dropLeadingOptions(texts) {
+  let k = 0;
+  while (k < texts.length && isOption(texts[k])) k++;
+  return texts.slice(k);
 }
 
 // npx や pnpm dlx のように、別のコマンドを動かす前置きを、そのオプションごと外す
 function dropRunner(texts) {
   const name = path.basename(texts[0] ?? '');
-  if (RUNNERS.has(name)) return dropOptions(texts.slice(1), '').rest;
-  return MANAGERS.has(name) && RUNNER_SUBS.has(texts[1]) ? dropOptions(texts.slice(2), '').rest : texts;
+  if (RUNNERS.has(name)) return dropLeadingOptions(texts.slice(1));
+  if (!MANAGERS.has(name)) return texts;
+  let k = 1;
+  while (k < texts.length && isOption(texts[k])) k += readOption(texts, k, name).width;
+  return RUNNER_SUBS.has(texts[k]) ? dropLeadingOptions(texts.slice(k + 1)) : texts;
 }
 
 // eslint / prettier を足す、または eslint の設定を作るコマンドなら、それが働く場所を返す。違えば null
@@ -43,9 +78,14 @@ function addTarget(words, dir) {
   const cmd = path.basename(texts[0] ?? '');
   if (cmd === 'eslint') return texts.includes('--init') ? dir : null;
   if (!MANAGERS.has(cmd)) return null;
-  const { rest: [sub, ...args], at } = dropOptions(texts.slice(1), dir, cmd);
-  if (ADD.has(sub)) return args.some((t) => FAMILY.test(t)) ? at : null;
-  return INIT.has(sub) && args.some((t) => t.startsWith('@eslint/config')) ? at : null;
+  let { plain, at } = readCommand(texts.slice(1), dir, cmd);
+  if (cmd === 'yarn' && plain[0] === 'workspace' && plain[1]) {
+    at = workspaceDir(plain[1], at);
+    plain = plain.slice(2);
+  }
+  const [sub, ...pkgs] = plain;
+  if (ADD.has(sub)) return pkgs.some((t) => FAMILY.test(t)) ? at : null;
+  return INIT.has(sub) && pkgs.some((t) => t.startsWith('@eslint/config')) ? at : null;
 }
 
 function usesFamily(dir) {
