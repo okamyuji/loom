@@ -10,7 +10,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
-const { matchPush, problemOf } = require('./lib/git-cmd');
+const { matchPush, problemOf, pushedRefs } = require('./lib/git-cmd');
 const { readStdin } = require('./lib/stdin');
 
 const BYPASS = '# gitleaks-ok';
@@ -46,20 +46,20 @@ function repoRoot(dir) {
 
 // gitleaks は検出が無くても報告ファイルを書くので、どの終わり方でも消す。
 // 名前を予測できる場所に置くと、先に置かれたものや前回の残りを読み違えるので、毎回新しいディレクトリに置く。
-function scan(root) {
+function scan(root, refs) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gitleaks-push-gate-'));
   try {
-    return runGitleaks(root, path.join(dir, 'report.json'));
+    return runGitleaks(root, path.join(dir, 'report.json'), refs);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 }
 
-function runGitleaks(root, report) {
+function runGitleaks(root, report, refs) {
   const r = spawnSync(
     'gitleaks',
     // 行末の gitleaks:allow は書いた本人が検査を外せるので効かせない。リポジトリの .gitleaks.toml と .gitleaksignore は使う（利用者の決定）。
-    ['git', root, '--log-opts=HEAD --not --remotes', '--redact', '--no-banner', '--exit-code', '1', '--ignore-gitleaks-allow',
+    ['git', root, `--log-opts=${refs.join(' ')} --not --remotes`, '--redact', '--no-banner', '--exit-code', '1', '--ignore-gitleaks-allow',
       '--report-format', 'json', '--report-path', report],
     { encoding: 'utf8' }
   );
@@ -91,15 +91,17 @@ function gate(input) {
   const root = repoRoot(dir);
   if (!root) return unresolved(cmd);
 
-  const reason = scanReason(root);
+  const refs = pushedRefs(matchPush(cmd));
+  if (refs.length === 0) return 0;
+  const reason = scanReason(root, refs);
   if (!reason) return 0;
   console.error(reason);
   return 2;
 }
 
 // 検査できない、または秘密情報らしい値があるときの止める理由。問題が無ければ null。
-function scanReason(root) {
-  const { findings, error } = scan(root);
+function scanReason(root, refs) {
+  const { findings, error } = scan(root, refs);
   if (error) return `[Hook] BLOCKED: push 前の秘密情報検査ができません（${root}）。${error}`;
   if (findings.length === 0) return null;
 

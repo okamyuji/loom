@@ -52,6 +52,7 @@ function matchGit(raw, verbs) {
   const m = shape(verbs).exec(cmd);
   const out = m ? [cmd, undefined, undefined, m[1], m[2]] : [cmd, undefined, undefined, undefined, verb[1]];
   out.index = 0;
+  out.args = m ? (m[3] ?? '') : '';
   out.problem = m && !hasBadArgs(m[2], m[3] ?? '', cmd) ? null : MESSAGE;
   return out;
 }
@@ -73,4 +74,30 @@ function matchPush(cmd) {
   return matchGit(cmd, 'push');
 }
 
-module.exports = { matchGit, matchPush, binWord, problemOf };
+// push の旗のうち、次の語を値に取るもの。値を ref と読まないために外す。
+const PUSH_VALUE_OPTS = new Set(['-o', '--push-option', '--repo', '--receive-pack', '--exec']);
+
+// push で送るローカルの ref。git log の範囲にそのまま渡せる形で返す。ゲートが HEAD だけを見ると、
+// 別のブランチを名指しする push（`git push origin other`）を検査せずに通してしまう。
+function pushedRefs(m) {
+  const words = m.args.split(/\s+/).filter(Boolean);
+  const positional = [];
+  const extra = [];
+  let all = false;
+  let deleting = false;
+  for (let i = 0; i < words.length; i += 1) {
+    const w = words[i];
+    if (PUSH_VALUE_OPTS.has(w)) i += 1;
+    else if (w === '--all' || w === '--mirror' || w === '--branches') all = true;
+    else if (w === '--tags') extra.push('--tags');
+    else if (w === '-d' || w === '--delete') deleting = true;
+    else if (!w.startsWith('-')) positional.push(w);
+  }
+  if (deleting) return [];
+  if (all) return ['--branches', ...extra];
+  const specs = positional.slice(1);
+  if (specs.length === 0) return ['HEAD', ...extra];
+  return [...specs.map((spec) => spec.replace(/^\+/, '').split(':')[0]).filter(Boolean), ...extra];
+}
+
+module.exports = { matchGit, matchPush, binWord, problemOf, pushedRefs };

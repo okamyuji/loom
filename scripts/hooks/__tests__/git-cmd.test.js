@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { matchGit, matchPush, problemOf } = require('../lib/git-cmd');
+const { matchGit, matchPush, problemOf, pushedRefs } = require('../lib/git-cmd');
 
 const blocked = (c, verbs = 'push') => {
   const m = matchGit(c, verbs);
@@ -166,4 +166,23 @@ test('1MB の入力でも1秒以内に終わる', () => {
     matchPush(input);
     assert.ok(Date.now() - t < 1000, `${input.slice(0, 12)} ${Date.now() - t} ms`);
   }
+});
+
+test('pushedRefs は push で送るローカルの ref を返す', () => {
+  const cases = [
+    ['git push', ['HEAD']],
+    ['git push origin', ['HEAD']],
+    ['git push -u origin feat', ['feat']],
+    ['git -C /a/b push origin one two', ['one', 'two']],
+    ['git push origin +x:y', ['x']],
+    ['git push origin HEAD:refs/heads/main', ['HEAD']],
+    ['git push --all origin', ['--branches']],
+    ['git push --mirror origin', ['--branches']],
+    ['git push origin --tags', ['HEAD', '--tags']],
+    ['git push -o ci.skip origin feat', ['feat']],
+    ['git push origin --delete old', []],
+    ['git push origin :old', []],
+    ['git push origin feat # security-ok', ['feat']],
+  ];
+  for (const [cmd, refs] of cases) assert.deepEqual(pushedRefs(matchPush(cmd)), refs, cmd);
 });

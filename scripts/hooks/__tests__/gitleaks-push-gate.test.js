@@ -219,3 +219,22 @@ test('明示の -C がリポジトリに解決できないときは、通さず�
 test('ignores git push outside any repository', () => {
   assert.strictEqual(run('git push', os.tmpdir()).status, 0);
 });
+
+test('blocks a push that names another branch carrying a secret', { skip: NO_GITLEAKS }, () => {
+  const work = makeRepo();
+  git(work, 'switch', '-q', '-c', 'other');
+  commitFile(work, 'config.py', fakeSecretLine());
+  git(work, 'switch', '-q', 'main');
+  const r = run('git push origin other', work);
+  assert.strictEqual(r.status, 2);
+  assert.match(r.stderr, /config\.py/);
+});
+
+test('does not scan unpushed work on a branch the push does not send', { skip: NO_GITLEAKS }, () => {
+  const work = makeRepo();
+  git(work, 'switch', '-q', '-c', 'other');
+  commitFile(work, 'config.py', fakeSecretLine());
+  git(work, 'switch', '-q', 'main');
+  commitFile(work, 'notes.md', 'nothing secret here\n');
+  assert.strictEqual(run('git push origin main', work).status, 0);
+});
