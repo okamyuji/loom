@@ -49,12 +49,14 @@ test('引用符の中の文は、足すコマンドとして読まない', () =>
   assert.equal(runHook('gh pr create --body "run npm i prettier now"', dir).status, 0);
   assert.equal(runHook("echo 'pnpm add -D eslint first'; pnpm add -D oxlint", dir).status, 0);
   assert.equal(runHook('echo "done"; pnpm add -D eslint', dir).status, 2);
+  assert.equal(runHook("cat > a.py <<'EOF'\nx = 'pnpm add -D eslint'\nEOF\nls", dir).status, 0);
 });
 
 test('eslint の設定を作るコマンドも止める', () => {
   const dir = project({});
   assert.equal(runHook('npm init @eslint/config@latest', dir).status, 2);
   assert.equal(runHook('npx eslint --init', dir).status, 2);
+  assert.equal(runHook('pnpm dlx eslint --init', dir).status, 2);
 });
 
 test('既に eslint を使うプロジェクトの保守は通す', () => {
@@ -71,6 +73,15 @@ test('先頭の cd の移動先で判断する', () => {
   assert.equal(runHook('pnpm add -D prettier', root).status, 2);
 });
 
+test('シェルの -c や eval で包んだ形は、中身と中の cd で判断する', () => {
+  const legacy = project({ eslint: '^9' });
+  const fresh = project({});
+  assert.equal(runHook("bash -lc 'pnpm add -D eslint'", fresh).status, 2);
+  assert.equal(runHook(`sh -c "cd ${legacy} && pnpm add -D eslint@^10"`, fresh).status, 0);
+  assert.equal(runHook('eval "npm i prettier"', fresh).status, 2);
+  assert.equal(runHook('pnpm "add" -D "eslint"', fresh).status, 2);
+});
+
 test('鎖の途中の cd も、足すコマンドの直前のものを使う', () => {
   const legacy = project({ eslint: '^9' });
   const fresh = project({});
@@ -83,6 +94,7 @@ test('ox 系や関係のないコマンドは通す', () => {
   assert.equal(runHook('pnpm add -D oxlint oxfmt', dir).status, 0);
   assert.equal(runHook('pnpm install --frozen-lockfile', dir).status, 0);
   assert.equal(runHook('grep -r eslint src', dir).status, 0);
+  assert.equal(runHook('git add eslint', dir).status, 0);
 });
 
 test('install の後の行にある文字は引数として読まない', () => {
