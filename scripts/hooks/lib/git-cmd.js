@@ -76,9 +76,19 @@ function matchPush(cmd) {
 
 // push の旗のうち、次の語を値に取るもの。値を ref と読まないために外す。
 const PUSH_VALUE_OPTS = new Set(['-o', '--push-option', '--repo', '--receive-pack', '--exec']);
+// 送る ref を変えない旗。`=` の付く形は名前の部分で照らす。
+const PUSH_PLAIN_OPTS = new Set([
+  '-u', '--set-upstream', '-f', '--force', '--force-with-lease', '--force-if-includes', '--no-force-if-includes',
+  '--no-verify', '--verify', '-n', '--dry-run', '-q', '--quiet', '-v', '--verbose', '--porcelain', '--atomic',
+  '--no-atomic', '--follow-tags', '--no-follow-tags', '--thin', '--no-thin', '--progress', '--no-progress',
+  '--signed', '--no-signed', '--recurse-submodules', '--push-option', '--repo', '--receive-pack', '--exec',
+  '-4', '--ipv4', '-6', '--ipv6',
+]);
+const WIDE = ['--branches', '--tags'];
 
 // push で送るローカルの ref。git log の範囲にそのまま渡せる形で返す。ゲートが HEAD だけを見ると、
 // 別のブランチを名指しする push（`git push origin other`）を検査せずに通してしまう。
+// git は旗の省略形（`--al`）も受け付けるので、知らない旗や - で始まる ref では全ブランチとタグを見る。
 function pushedRefs(m) {
   const words = m.args.split(/\s+/).filter(Boolean);
   const positional = [];
@@ -92,12 +102,16 @@ function pushedRefs(m) {
     else if (w === '--tags') extra.push('--tags');
     else if (w === '-d' || w === '--delete') deleting = true;
     else if (!w.startsWith('-')) positional.push(w);
+    else if (!PUSH_PLAIN_OPTS.has(w.split('=')[0])) return WIDE;
   }
   if (deleting) return [];
   if (all) return ['--branches', ...extra];
   const specs = positional.slice(1);
   if (specs.length === 0) return ['HEAD', ...extra];
-  return [...specs.map((spec) => spec.replace(/^\+/, '').split(':')[0]).filter(Boolean), ...extra];
+  const srcs = specs.map((spec) => spec.replace(/^\+/, '').split(':')[0]).filter(Boolean);
+  // ref の名前は - で始まらない。始まるものは git log の旗として読まれる。
+  if (srcs.some((ref) => ref.startsWith('-'))) return WIDE;
+  return [...srcs, ...extra];
 }
 
 module.exports = { matchGit, matchPush, binWord, problemOf, pushedRefs };

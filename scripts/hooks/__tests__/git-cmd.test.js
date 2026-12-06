@@ -186,3 +186,18 @@ test('pushedRefs は push で送るローカルの ref を返す', () => {
   ];
   for (const [cmd, refs] of cases) assert.deepEqual(pushedRefs(matchPush(cmd)), refs, cmd);
 });
+
+test('pushedRefs は読めない旗や - で始まる ref では全ブランチとタグを検査する側に倒す', () => {
+  const wide = ['--branches', '--tags'];
+  const cases = [
+    ['git push --al origin', wide],
+    ['git push --dele origin old', wide],
+    ['git push origin +--output=/tmp/x', wide],
+    ['git push origin -- feat', wide],
+    ['git push -f origin feat', ['feat']],
+    ['git push --force-with-lease origin feat', ['feat']],
+    ['git push --force-with-lease=feat:abc origin feat', ['feat']],
+    ['git push --no-verify -n origin feat', ['feat']],
+  ];
+  for (const [cmd, refs] of cases) assert.deepEqual(pushedRefs(matchPush(cmd)), refs, cmd);
+});
