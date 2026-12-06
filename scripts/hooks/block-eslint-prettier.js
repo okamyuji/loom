@@ -10,23 +10,42 @@ const MANAGERS = new Set(['npm', 'pnpm', 'yarn', 'bun']);
 const ADD = new Set(['add', 'install', 'i']);
 const INIT = new Set(['init', 'create']);
 
-const RUNNERS = new Set(['npx', 'bunx']);
-const RUNNER_SUBS = new Set(['dlx', 'exec']);
+const RUNNERS = new Set(['npx', 'bunx', 'pnpx']);
+const RUNNER_SUBS = new Set(['dlx', 'exec', 'x']);
+// パッケージマネージャーのオプションのうち、次の語を値に取るもの。DIR_OPTS は動く場所を変える
+const DIR_OPTS = new Set(['-C', '--dir', '--prefix', '--cwd']);
+const VALUE_OPTS = new Set(['--filter', '-F', '--workspace']);
+// npm の -w は --workspace <名前> だが、pnpm の -w は値を取らない --workspace-root
+const NPM_VALUE_OPTS = new Set(['-w']);
 
-// npx や pnpm dlx のように、別のコマンドを動かす前置きを外す
-function dropRunner(texts) {
-  const name = path.basename(texts[0]);
-  if (RUNNERS.has(name)) return texts.slice(1);
-  return MANAGERS.has(name) && RUNNER_SUBS.has(texts[1]) ? texts.slice(2) : texts;
+// 先頭の - で始まる語を外す。場所を変えるオプションがあれば、その場所も返す
+function dropOptions(texts, dir, manager) {
+  let k = 0;
+  let at = dir;
+  while (k < texts.length && texts[k].startsWith('-')) {
+    const takesValue = DIR_OPTS.has(texts[k]) || VALUE_OPTS.has(texts[k]) || (manager === 'npm' && NPM_VALUE_OPTS.has(texts[k]));
+    if (DIR_OPTS.has(texts[k]) && texts[k + 1]) at = path.resolve(dir, texts[k + 1]);
+    k += takesValue ? 2 : 1;
+  }
+  return { rest: texts.slice(k), at };
 }
 
-// eslint / prettier を足す、または eslint の設定を作るコマンドか
-function isAdd(words) {
-  const [cmd = '', sub, ...rest] = dropRunner(words.map((w) => w.text));
-  if (path.basename(cmd) === 'eslint') return sub === '--init';
-  if (!MANAGERS.has(path.basename(cmd))) return false;
-  if (ADD.has(sub)) return rest.some((t) => FAMILY.test(t));
-  return INIT.has(sub) && rest.some((t) => t.startsWith('@eslint/config'));
+// npx や pnpm dlx のように、別のコマンドを動かす前置きを、そのオプションごと外す
+function dropRunner(texts) {
+  const name = path.basename(texts[0] ?? '');
+  if (RUNNERS.has(name)) return dropOptions(texts.slice(1), '').rest;
+  return MANAGERS.has(name) && RUNNER_SUBS.has(texts[1]) ? dropOptions(texts.slice(2), '').rest : texts;
+}
+
+// eslint / prettier を足す、または eslint の設定を作るコマンドなら、それが働く場所を返す。違えば null
+function addTarget(words, dir) {
+  const texts = dropRunner(words.map((w) => w.text));
+  const cmd = path.basename(texts[0] ?? '');
+  if (cmd === 'eslint') return texts.includes('--init') ? dir : null;
+  if (!MANAGERS.has(cmd)) return null;
+  const { rest: [sub, ...args], at } = dropOptions(texts.slice(1), dir, cmd);
+  if (ADD.has(sub)) return args.some((t) => FAMILY.test(t)) ? at : null;
+  return INIT.has(sub) && args.some((t) => t.startsWith('@eslint/config')) ? at : null;
 }
 
 function usesFamily(dir) {
@@ -50,7 +69,8 @@ function usesFamily(dir) {
 function addsToFreshProject(cmd, cwd) {
   let hit = false;
   walk(cmd, cwd, process.env, (words, dir) => {
-    hit ||= isAdd(words) && !usesFamily(dir);
+    const at = hit ? null : addTarget(words, dir);
+    hit ||= at !== null && !usesFamily(at);
   });
   return hit;
 }

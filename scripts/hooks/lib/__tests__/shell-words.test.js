@@ -63,6 +63,26 @@ test('行き先を展開できない cd では、場所を変えない', () => {
   assert.deepEqual(seen, ['/c', '/x', '/x', '/x', '/x']);
 });
 
+test('サブシェルを抜けたら場所を戻し、予約語の後ろのコマンドを読む', () => {
+  const seen = [];
+  walk("(cd /y; ls) ; pwd; if x; then rm a; fi; { cd /z; }; ls; echo '{' b; 'then' q", '/c', {}, (words, cwd) =>
+    seen.push([words.map((w) => w.text).join(' '), cwd])
+  );
+  assert.deepEqual(seen, [
+    ['cd /y', '/c'],
+    ['ls', '/y'],
+    ['pwd', '/c'],
+    ['x', '/c'],
+    ['rm a', '/c'],
+    ['fi', '/c'],
+    ['cd /z', '/c'],
+    ['}', '/z'],
+    ['ls', '/z'],
+    ['echo { b', '/z'],
+    ['then q', '/z'],
+  ]);
+});
+
 test('入れ子が深すぎる中身は、それ以上たどらない', () => {
   let src = 'rm x';
   for (let i = 0; i < 20; i++) src = `bash -c ${JSON.stringify(src)}`;

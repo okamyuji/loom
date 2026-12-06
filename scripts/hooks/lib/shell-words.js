@@ -7,7 +7,10 @@
 
 const path = require('node:path');
 
-const SEP = new Set([';', '&', '|', '\n', '(', ')']);
+const SEP = new Set([';', '&', '|', '\n']);
+// 括弧のサブシェルの始まりと終わり。parse はこれをコマンドの代わりに並べる
+const OPEN = '(';
+const CLOSE = ')';
 const BLANK = new Set([' ', '\t']);
 const NAME_AT = /[A-Za-z_][A-Za-z0-9_]*/y;
 const NAME_ONLY = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -192,7 +195,7 @@ class Lexer {
     this.i++;
     while ('>&|'.includes(s[this.i]) && this.i < s.length) this.i++;
     while (BLANK.has(s[this.i])) this.i++;
-    while (this.i < s.length && !BLANK.has(s[this.i]) && !SEP.has(s[this.i]) && !'<>'.includes(s[this.i])) {
+    while (this.i < s.length && !BLANK.has(s[this.i]) && !SEP.has(s[this.i]) && !'<>()'.includes(s[this.i])) {
       const c = s[this.i];
       this.i = c === "'" ? after(s, "'", this.i + 1) : c === '"' ? skipDouble(s, this.i + 1) : this.i + 1;
     }
@@ -209,7 +212,7 @@ class Lexer {
 
   isTilde(c) {
     const n = this.s[this.i + 1];
-    return c === '~' && !this.w && (n === undefined || n === '/' || BLANK.has(n) || SEP.has(n));
+    return c === '~' && !this.w && (n === undefined || n === '/' || BLANK.has(n) || SEP.has(n) || n === CLOSE);
   }
 
   step() {
@@ -231,6 +234,7 @@ const RULES = [
   [(lx, c) => c === '\n' && lx.heredocs.length > 0, (lx) => lx.heredocBodies()],
   [(lx, c) => BLANK.has(c), (lx) => (lx.endWord(), lx.i++)],
   [(lx, c) => SEP.has(c), (lx) => (lx.endCommand(), lx.i++)],
+  [(lx, c) => c === OPEN || c === CLOSE, (lx, c) => (lx.endCommand(), lx.commands.push(c), lx.i++)],
   [(lx, c) => c === '#' && !lx.w, (lx) => lx.comment()],
   [(lx, c) => c === '\\', (lx) => lx.backslash()],
   [(lx, c) => c === "'", (lx) => lx.single()],
@@ -251,6 +255,8 @@ const ASSIGN = /^[A-Za-z_][A-Za-z0-9_]*=/;
 const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh']);
 // 次の語を引数に取る前置きのオプション
 const ARG_OPTS = { sudo: /^-[ugCDhpRrTt]$/, nice: /^-n$/, xargs: /^-[IiLlnPsEd]$/, timeout: /^-[ks]$/, env: /^-[uSC]$/ };
+// 引用されていなければ、後ろに別のコマンドが続く予約語
+const KEYWORDS = new Set(['!', '{', 'if', 'then', 'else', 'elif', 'do', 'while', 'until']);
 const PREFIXES = new Set(['sudo', 'command', 'builtin', 'exec', 'nohup', 'time', 'nice', 'env', 'timeout', 'xargs', 'noglob']);
 const MAX_DEPTH = 8;
 
@@ -268,12 +274,15 @@ function skipPrefixArgs(name, words, k) {
   return name === 'timeout' ? k + 1 : k;
 }
 
-// 前置き（環境変数の代入、sudo、env、xargs など）を外した語を返す
+// 前置き（環境変数の代入、予約語、sudo、env、xargs など）を外した語を返す
 function stripPrefixes(words) {
   let k = skipAssignments(words, 0);
-  while (k < words.length && PREFIXES.has(path.basename(words[k].text))) {
-    const name = path.basename(words[k].text);
-    k = skipAssignments(words, skipPrefixArgs(name, words, k + 1));
+  while (k < words.length) {
+    const w = words[k];
+    const name = path.basename(w.text);
+    if (KEYWORDS.has(w.text) && !w.quoted) k = skipAssignments(words, k + 1);
+    else if (PREFIXES.has(name)) k = skipAssignments(words, skipPrefixArgs(name, words, k + 1));
+    else break;
   }
   return words.slice(k);
 }
@@ -307,10 +316,14 @@ function nextDir(words, dir, env) {
 }
 
 // コマンドを順にたどり、visit(語, そのコマンドが動く場所) を呼ぶ。cd の移動先と、包んだコマンドの中身も追う。
-// 括弧のサブシェルの中の cd も外へ持ち越す。動く場所を実際より奥に見積もる向きのずれで、gate は守る側へ倒れる。
+// 括弧のサブシェルを抜けたら、その中の cd の前の場所へ戻す。
 function walk(src, cwd, env, visit, depth = 0) {
   let dir = cwd;
+  const saved = [];
   for (const raw of parse(src, env)) {
+    if (raw === OPEN) saved.push(dir);
+    if (raw === CLOSE) dir = saved.pop() ?? dir;
+    if (typeof raw === 'string') continue;
     const words = stripPrefixes(raw);
     if (!words.length) continue;
     visit(words, dir);
