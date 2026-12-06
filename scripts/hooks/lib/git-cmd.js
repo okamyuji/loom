@@ -1,5 +1,7 @@
 'use strict';
 
+const { spawnSync } = require('child_process');
+
 // Bash のコマンド文字列から git の呼び出しを探す共通部。push や commit を門で止めるために使う。
 // シェルの構文は読まない。止める形を数え上げず、許す形を1つに絞る。
 //   当たり コマンドの全体に、git の語と動詞の語（push や commit）がある。
@@ -74,47 +76,26 @@ function matchPush(cmd) {
   return matchGit(cmd, 'push');
 }
 
-// push の旗のうち、次の語を値に取るもの。値を ref と読まないために外す。
-const PUSH_VALUE_OPTS = new Set(['-o', '--push-option', '--repo', '--receive-pack', '--exec', '--recurse-submodules']);
-// 送る ref を変えない旗。`=` の付く形は名前の部分で照らす。
-const PUSH_PLAIN_OPTS = new Set([
-  '-u', '--set-upstream', '-f', '--force', '--force-with-lease', '--force-if-includes', '--no-force-if-includes',
-  '--no-verify', '--verify', '-n', '--dry-run', '-q', '--quiet', '-v', '--verbose', '--porcelain', '--atomic',
-  '--no-atomic', '--follow-tags', '--no-follow-tags', '--thin', '--no-thin', '--progress', '--no-progress',
-  '--signed', '--no-signed', '--recurse-submodules', '--push-option', '--repo', '--receive-pack', '--exec',
-  '-4', '--ipv4', '-6', '--ipv6',
-]);
-
-// push で送るローカルの ref。git log の範囲にそのまま渡せる形で返す。ゲートが HEAD だけを見ると、
-// 別のブランチを名指しする push（`git push origin other`）を検査せずに通してしまう。
-// git は旗の省略形（`--al`）も受け付けるので、知らない旗や - で始まる ref では全 ref と HEAD を見る。
-function pushedRefs(m) {
-  // Stryker disable next-line ArrayDeclaration: one word in place of none is read as the remote, which changes nothing
-  const words = m.args.match(/\S+/g) ?? [];
-  const positional = [];
-  const extra = [];
-  let all = false;
-  let deleting = false;
-  for (let i = 0; i < words.length; i += 1) {
-    const w = words[i];
-    if (PUSH_VALUE_OPTS.has(w)) i += 1;
-    else if (w === '--mirror') return ['--all'];
-    else if (w === '--all' || w === '--branches') all = true;
-    else if (w === '--tags') extra.push('--tags');
-    else if (w === '-d' || w === '--delete') deleting = true;
-    else if (!w.startsWith('-')) positional.push(w);
-    else if (!PUSH_PLAIN_OPTS.has(w.split('=')[0])) return ['--all', 'HEAD'];
-  }
-  if (deleting) return [];
-  if (all) return ['--branches', ...extra];
-  const specs = positional.slice(1);
-  if (specs.length === 0) return ['HEAD', ...extra];
-  // `tag <name>` は refs/tags/<name> を送る書き方で、tag は ref ではない。
-  const named = specs.flatMap((spec, i) => (spec === 'tag' ? [] : specs[i - 1] === 'tag' ? [`refs/tags/${spec}`] : [spec]));
-  const srcs = named.map((spec) => spec.replace(/^\+/, '').split(':')[0]).filter(Boolean);
-  // ref の名前は - で始まらない。始まるものは git log の旗として読まれる。
-  if (srcs.some((ref) => ref.startsWith('-'))) return ['--all', 'HEAD'];
-  return [...srcs, ...extra];
+// push で送るローカルの ref を、git 自身に dry-run で聞く。旗の省略形、値を取る旗、push.default や
+// mirror の設定、`tag <name>` を自前で読むと、点検のたびに読み漏れが見つかった。
+// --no-verify は pre-push hook（E2E など）を問い合わせで二重に走らせないため。問い合わせられないときは null。
+function pushedRefs(root, m) {
+  const words = (m.args.match(/\S+/g) ?? []).map((w) => w.replace(/^(['"])(.*)\1$/, '$2'));
+  // hook は push の承認より先に走る。--receive-pack と --exec（省略形も）は手元でコマンドを走らせるので、問い合わせない。
+  if (words.some((w) => /^--(rece|e)/.test(w))) return null;
+  // ext:: の送り先もコマンドを走らせる。git の既定でも使えないが、設定で開けられていても問い合わせでは使わない。
+  const r = spawnSync('git', ['-C', root, '-c', 'protocol.ext.allow=never', 'push', '--dry-run', '--porcelain', '--no-verify', ...words], {
+    encoding: 'utf8',
+    timeout: 60000,
+    env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
+  });
+  if (r.status !== 0) return null;
+  // porcelain の行は「旗<TAB>送り元:送り先<TAB>要約」。= は送る物が無い ref。削除は送り元が空で、送るコミットは無い。
+  return r.stdout
+    .split('\n')
+    .filter((line) => /^[ +\-*!]\t/.test(line))
+    .map((line) => line.split('\t')[1].split(':')[0])
+    .filter(Boolean);
 }
 
 module.exports = { matchGit, matchPush, binWord, problemOf, pushedRefs };

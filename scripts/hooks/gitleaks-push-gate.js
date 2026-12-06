@@ -91,7 +91,11 @@ function gate(input) {
   const root = repoRoot(dir);
   if (!root) return unresolved(cmd);
 
-  const refs = pushedRefs(matchPush(cmd));
+  const refs = pushedRefs(root, matchPush(cmd));
+  if (refs === null) {
+    console.error(`[Hook] BLOCKED: push で送る ref を git に問い合わせられません（${root}）。remote と認証を確かめてください。--receive-pack と --exec は、承認の前に手元でコマンドを走らせるので使えません。`);
+    return 2;
+  }
   if (refs.length === 0) return 0;
   const reason = scanReason(root, refs);
   if (!reason) return 0;

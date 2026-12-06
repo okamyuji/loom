@@ -51,6 +51,7 @@ function readMarker(root) {
 // 判定不能（git 失敗）はコード変更ありとみなす（fail-closed）
 // quotePath を切らないと、git は ASCII 以外の名前を "\346..." の形で出し、拡張子で判定できない
 function pushesCode(root, refs) {
+  if (refs === null) return true;
   if (refs.length === 0) return false;
   const out = gitOut(root, ['-c', 'core.quotePath=false', 'log', '--name-only', '--format=', ...refs, '--not', '--remotes']);
   if (out === null) return true;
@@ -79,7 +80,7 @@ function blockReason(input, m) {
   const problem = problemOf(m);
   if (problem) return `[Hook] BLOCKED: ${problem}`;
   const root = pushRoot(input.cwd || process.cwd(), m[1] || m[2] || m[3]);
-  if (!root || !pushesCode(root, pushedRefs(m))) return null;
+  if (!root || !pushesCode(root, pushedRefs(root, m))) return null;
 
   const marker = readMarker(root);
   if (marker && marker.session_id === input.session_id) return null;

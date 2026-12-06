@@ -238,3 +238,10 @@ test('does not scan unpushed work on a branch the push does not send', { skip: N
   commitFile(work, 'notes.md', 'nothing secret here\n');
   assert.strictEqual(run('git push origin main', work).status, 0);
 });
+
+test('blocks when git cannot tell what the push sends', () => {
+  const work = makeRepo();
+  const r = run('git push nowhere main', work);
+  assert.strictEqual(r.status, 2);
+  assert.match(r.stderr, /問い合わせられません/);
+});
