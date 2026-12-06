@@ -118,11 +118,15 @@ loomは確認を省くbypassモードで使う前提です。既定のモード�
 
 bypassモードではauto modeの判定役が外れますが、hookとdenyルールは操作を止められます。そこで`bypass-guard.js`が、判定役に代わって次の操作を止めます。
 
-- `~/.claude/state/`にあるgateの記録の書き換え（`review-rounds/`を除く）
-- `--force-with-lease`を付けない強制push（`--force`と`-f`）
+- gateの記録の置き場に触れるBash、Edit、Write、NotebookEdit（置き場は`~/.claude/plugins/data/loom-*/`と`~/.claude/state/`）
+- `--force`か`-f`を含むpush（`--force-with-lease`だけなら通します）
 - `git reset --hard`と`git clean -f`
 
-`review-rounds/`を除くのは、レビューの上限を引き上げるときにエージェントがここへ書き込むからです。bypassモードでもdenyルールとhookが操作を止められることは、[Claude Codeの権限に関する公式ドキュメント](https://code.claude.com/docs/en/permissions)に書かれています。
+置き場はパスとコマンドの文字列で判定するので、読むだけのBashでも止まります。読むときはRead、Grep、Globの道具を使ってください。
+
+置き場の`review-rounds/`だけは、利用者の許可を写すときに限って書き換えを通します。レビューの上限は根本原因を書いた依頼なら2回まで自動で1つずつ上がり、その先を上げられるのは利用者が「あと2ラウンド続けてよい」のように打った発言だけです。エージェントがその発言を丸ごと`grantedBy`に写す決まりです。写しが「ラウンド」か「上限」を含み、会話の記録にある利用者の発言と一致するかは、`bypass-guard.js`が確かめます。
+
+bypassモードでもdenyルールが操作を止めることは、[Claude Codeのpermission modesの公式ドキュメント](https://code.claude.com/docs/en/permission-modes)に、hookの`deny`も止めることは[hooksのガイド](https://code.claude.com/docs/en/hooks-guide)にあります。
 
 ## 依存するpluginとツール
 

@@ -1,17 +1,32 @@
 #!/usr/bin/env node
 // PreToolUse: bypassPermissions では auto mode の判定役が外れるので、その代わりに残す守り。
-//   止める gate の記録（~/.claude/state/）を書き換える操作、素の push --force / -f、reset --hard、clean -f
-// review-rounds/ は除く。review-round-budget.js が上限の引き上げをエージェントにそこへ書かせるため。
-// 記録はパスとコマンドの文字列で判定する。読むだけなら Read の道具を使えばよいので、Bash の言及は読むだけでも当たる。
+//   止める   gate の記録の置き場に触れる操作、素の push --force / -f、reset --hard、clean -f
+//   確かめる review-rounds/ の書き換え。上限の引き上げを利用者が打った発言で許したときは、エージェントがここへ書く。
+//            grantedBy が、ラウンドか上限に触れたその発言の丸ごとの写しのときだけ通す。「自動」の引き上げは review-round-budget.js 自身が書くので、エージェントには許さない。
+// 置き場は lib/state-dir.js と同じ2つ（plugin の CLAUDE_PLUGIN_DATA と従来の ~/.claude/state）。
+// パスとコマンドの文字列で判定するので、Bash で言及するだけでも当たる。読むときは Read、Grep、Glob の道具を使う。
 'use strict';
 
 const path = require('node:path');
 const { walk } = require('./lib/shell-words');
 const { readStdin } = require('./lib/stdin');
+const { typedUserTexts } = require('./lib/user-words');
 
 const MAX_INPUT = 1024 * 1024;
-const STATE = /\.claude\/state\/(?!review-rounds\/)/;
+const SEP = String.raw`\s'"\`;&|()<>`;
+// [1] 置き場より下の部分（無ければ空）
+const STORE = new RegExp(String.raw`\.claude\/(?:state|plugins\/data\/loom-[^\/${SEP}]+)((?:\/[^${SEP}]*)?)(?=$|[${SEP}])`, 'g');
+const RAISE = /^\/review-rounds\//;
+const GRANTED = /grantedBy["']?\s*[:=]\s*(["'])((?:(?!\1).)*)\1/;
+const AUTO = /^自動/;
+const ABOUT_BUDGET = /ラウンド|上限/;
 const GIT_OPTS_WITH_VALUE = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace']);
+const RTK_PASSTHROUGH = new Set(['proxy', 'bypass']);
+
+const STORE_REASON = 'gate の記録の置き場（~/.claude/plugins/data/loom-*/ と ~/.claude/state/）には触れません。'
+  + 'Bash で言及するだけでも止まります。読むときは Read、Grep、Glob の道具を、commit の文は git commit -F <ファイル> を使ってください。';
+const GRANT_REASON = 'review-rounds/ を書き換えるのは、利用者が打った発言で上限の引き上げを許したときだけです。'
+  + 'grantedBy には、「ラウンド」か「上限」を含む利用者の発言を丸ごと写してください。選択肢の画面の答えは数えません。';
 
 const shortFlagHas = (w, ch) => /^-[a-zA-Z]+$/.test(w) && w.includes(ch);
 
@@ -24,10 +39,15 @@ const RULES = {
     && 'git clean -f は止めます。消す対象は git clean -n で確かめ、利用者に頼んでください。',
 };
 
+// rtk、rtk proxy、rtk bypass の前置きを外した位置
+function afterRtk(words) {
+  if (words[0]?.text !== 'rtk') return 0;
+  return RTK_PASSTHROUGH.has(words[1]?.text) ? 2 : 1;
+}
+
 // git の語の並びから動詞と引数を取り出す。git でなければ null
 function gitCall(words) {
-  let k = 0;
-  if (words[k]?.text === 'rtk') k++;
+  let k = afterRtk(words);
   if (path.basename(words[k]?.text ?? '') !== 'git') return null;
   k++;
   while (k < words.length && words[k].text.startsWith('-')) k += GIT_OPTS_WITH_VALUE.has(words[k].text) ? 2 : 1;
@@ -45,16 +65,35 @@ function gitProblem(command) {
   return reason;
 }
 
-function decide(toolName, toolInput) {
-  const input = toolInput || {};
-  const texts = toolName === 'Bash'
-    ? [input.command]
-    : ['Edit', 'Write', 'NotebookEdit'].includes(toolName) ? [input.file_path, input.notebook_path] : [];
-  const targets = texts.filter((t) => typeof t === 'string');
-  if (targets.some((t) => STATE.test(t))) {
-    return { action: 'deny', reason: 'gate の記録（~/.claude/state/）は書き換えません。読むときは Read の道具を使ってください。' };
-  }
-  const git = toolName === 'Bash' ? gitProblem(targets.join('\n')) : null;
+// 文字列に現れる置き場ごとに、review-rounds/ の下の書き換えなら true を返す
+function storeHits(text) {
+  return [...text.matchAll(STORE)].map((m) => RAISE.test(m[1]));
+}
+
+// 許可と数えるのは、ラウンドか上限に触れた発言を丸ごと写したときだけ。発言の一部（「ok」「はい」）を切り出させない。
+function grantProblem(text, transcriptPath) {
+  const granted = GRANTED.exec(String(text))?.[2].trim() ?? '';
+  if (AUTO.test(granted) || !ABOUT_BUDGET.test(granted)) return GRANT_REASON;
+  const typed = typedUserTexts(transcriptPath).some((t) => t.trim() === granted);
+  return typed ? null : GRANT_REASON;
+}
+
+// 道具ごとに、置き場を探す文字列と、grantedBy を探す文字列を返す
+function textsOf(toolName, input) {
+  if (toolName === 'Bash') return { paths: [input.command], body: input.command };
+  if (toolName === 'Edit') return { paths: [input.file_path], body: input.new_string };
+  if (toolName === 'Write') return { paths: [input.file_path], body: input.content };
+  if (toolName === 'NotebookEdit') return { paths: [input.notebook_path], body: input.new_source };
+  return { paths: [] };
+}
+
+function decide(toolName, toolInput, { transcriptPath } = {}) {
+  const { paths, body } = textsOf(toolName, toolInput || {});
+  const hits = paths.filter((t) => typeof t === 'string').flatMap(storeHits);
+  if (hits.some((raise) => !raise)) return { action: 'deny', reason: STORE_REASON };
+  const grant = hits.length ? grantProblem(body, transcriptPath) : null;
+  if (grant) return { action: 'deny', reason: grant };
+  const git = toolName === 'Bash' && typeof body === 'string' ? gitProblem(body) : null;
   return git ? { action: 'deny', reason: git } : { action: 'allow' };
 }
 
@@ -63,7 +102,7 @@ function main() {
     let input = {};
     // 読めない入力は通す。ほかの gate と同じく、hook の入力の不具合で全操作が止まるのを避ける
     try { input = JSON.parse(raw) ?? {}; } catch { /* 上の理由で通す */ }
-    const d = decide(input.tool_name, input.tool_input);
+    const d = decide(input.tool_name, input.tool_input, { transcriptPath: input.transcript_path });
     if (d.action === 'deny') {
       process.stderr.write(`[Hook] BLOCKED: ${d.reason}\n`);
       process.exitCode = 2;

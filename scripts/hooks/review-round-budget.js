@@ -142,6 +142,7 @@ function readState(statePath) {
       budget: Math.max(Number(s.budget) || 0, DEFAULT_BUDGET),
       grantedBy: s.grantedBy || null,
       autoRaised: Number(s.autoRaised) || 0,
+      rootCauseRaised: Number(s.rootCauseRaised) || 0,
       fingerprint: stringOrUndefined(s.fingerprint),
       taskRounds: s.taskRounds && typeof s.taskRounds === 'object' ? s.taskRounds : {},
       lastTask: stringOrUndefined(s.lastTask),
@@ -295,6 +296,7 @@ function enforceAll(plans, mandatory, text) {
   for (const p of plans) {
     if (!p.next) continue;
     if (mandatory) autoRaise(p);
+    else if (ROOT_CAUSE.test(text)) rootCauseRaise(p);
     // push 前の必須レビューは修正の往復ではないので、収束を問う根本原因の要求を当てない。
     const rootCauseRound = mandatory ? 0 : p.next.rootCauseRound;
     enforceLimits(p.where, p.s, p.statePath, p.next.round, rootCauseRound, text);
@@ -316,6 +318,21 @@ function autoRaise(p) {
   };
   console.error(
     `[Hook] ${p.where} は上限に達していましたが、push 前の必須レビューなので自動で上限を${p.next.round}に上げました（自動の引き上げ ${raised + 1}/${MAX_AUTO_RAISE} 回目）。`
+  );
+}
+
+// 上限を超えても、根本原因を書いた依頼なら1つずつ2回まで自動で上げる。その先は利用者が打った許可だけが上げる。
+// 上げるのは hook 自身で、エージェントには状態を書かせない（bypass-guard.js が review-rounds/ の書き換えを確かめる）。
+const MAX_ROOT_CAUSE_RAISE = 2;
+
+function rootCauseRaise(p) {
+  const raised = p.s.rootCauseRaised || 0;
+  if (p.next.round <= p.s.budget || raised >= MAX_ROOT_CAUSE_RAISE) return;
+  const grantedBy = `自動: 根本原因 ${raised + 1}/${MAX_ROOT_CAUSE_RAISE}`;
+  p.s.budget = p.next.round;
+  p.next.state = { ...p.next.state, budget: p.next.round, rootCauseRaised: raised + 1, grantedBy };
+  console.error(
+    `[Hook] ${p.where} は上限に達していましたが、根本原因を書いた依頼なので上限を${p.next.round}に上げました（根本原因の引き上げ ${raised + 1}/${MAX_ROOT_CAUSE_RAISE}）。`
   );
 }
 
@@ -366,11 +383,11 @@ function overBudgetMessage(where, s, statePath) {
     '「指摘が0件になるまで」は終了条件になりません。レビュアには件数上限があり、',
     '修正そのものが新しい指摘対象になるため、0件は構造上到達しません。',
     '',
-    '上限を上げてよいのは次の2つの場合だけです。',
-    '  1. ユーザーが明示的に追加ラウンドを許可した場合。その発言を grantedBy に書きます。',
-    '  2. 自動の引き上げを1回だけ使う場合。ユーザーに聞かずに1つ上げ、そのことを1行で伝え、grantedBy に「自動」と書きます。',
-    '     自動で上げた上限にまた達したら、上げずに指摘を生み続けている設計を見直します。上の3点を報告して続行の可否を問います。',
-    `  node -e "const f='${statePath}';const s=JSON.parse(require('fs').readFileSync(f));s.budget=<新上限>;s.grantedBy='<ユーザーの許可発言 または 自動>';require('fs').writeFileSync(f,JSON.stringify(s,null,2))"`,
+    `根本原因を書いた依頼による自動の引き上げ（${MAX_ROOT_CAUSE_RAISE}回まで）は、使い切ったか、依頼文に根本原因がありません。`,
+    '根本原因がまだなら、根本原因を特定して直し、依頼文に「根本原因: <原因> / 対処: <直した内容>」を書いて呼び直します。',
+    'それでも上限を上げるのは、利用者が打った発言で許可したときだけです。報告のあと、続けてよいかを利用者に問い、「あと2ラウンド続けてよい」のように文で答えてもらいます。',
+    '許可と数えるのは「ラウンド」か「上限」を含む発言だけで、選択肢の画面で選んだ答えは数えません。その発言を丸ごと grantedBy に写します（bypass-guard.js が会話の記録と照らし合わせます）。',
+    `  node -e "const f='${statePath}';const s=JSON.parse(require('fs').readFileSync(f));s.budget=<新上限>;s.grantedBy='<利用者が打った発言をそのまま>';require('fs').writeFileSync(f,JSON.stringify(s,null,2))"`,
     'これ以外の理由で上げることは禁止です。',
   ];
 }

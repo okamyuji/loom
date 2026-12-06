@@ -58,9 +58,29 @@ test('既定の上限は5回で、6回目のレビューはブロックされる
     assert.equal(review(home, prompt).code, 0, `round ${i}`);
     edit(home);
   }
-  const r = review(home, `${SOURCE}\n${ROOT}`);
+  const r = review(home, SOURCE);
   assert.equal(r.code, 2);
   assert.match(r.stderr, /上限5回に達しています/);
+});
+
+test('上限を超えても根本原因を書けば自動で1つずつ2回まで上げ、その後は止めて利用者に問わせる', () => {
+  const home = newHome();
+  spendBudget(home);
+  for (const n of [1, 2]) {
+    const r = review(home, `${SOURCE}\n${ROOT}`);
+    assert.equal(r.code, 0, r.stderr);
+    assert.match(r.stderr, new RegExp(`根本原因の引き上げ ${n}/2`));
+    const s = JSON.parse(fs.readFileSync(statePath(home), 'utf8'));
+    assert.equal(s.budget, 5 + n);
+    assert.equal(s.rootCauseRaised, n);
+    assert.equal(s.grantedBy, `自動: 根本原因 ${n}/2`);
+    edit(home);
+  }
+  const r = review(home, `${SOURCE}\n${ROOT}`);
+  assert.equal(r.code, 2);
+  assert.match(r.stderr, /利用者が打った発言/);
+  assert.doesNotMatch(r.stderr, /「自動」と書きます/);
+  assert.equal(JSON.parse(fs.readFileSync(statePath(home), 'utf8')).round, 7);
 });
 
 test('状態ファイルに古い上限3が残っていても既定値5が下限になる', () => {
@@ -153,7 +173,7 @@ test('ラウンドはリポジトリごとに数え、別リポジトリの消�
       tool_input: { file_path: path.join(a, 'x.rb') },
     });
   }
-  assert.equal(review(home, `${a} ${SOURCE}\n${ROOT}`).code, 2);
+  assert.equal(review(home, `${a} ${SOURCE}`).code, 2);
   assert.equal(review(home, `${b} ${SOURCE}`).code, 0);
 });
 
@@ -198,7 +218,7 @@ test('挙げたリポジトリのどれかが上限なら止め、ほかのリ�
     statePath(home, repoKey(b)),
     JSON.stringify({ round: 5, dirty: true, budget: 5, grantedBy: null })
   );
-  const r = review(home, `${a} ${b} ${SOURCE}\n${ROOT}`);
+  const r = review(home, `${a} ${b} ${SOURCE}`);
   assert.equal(r.code, 2);
   assert.match(r.stderr, /repo-b のレビューは5ラウンド実施済み/);
   assert.equal(fs.existsSync(statePath(home, repoKey(a))), false);
@@ -311,10 +331,13 @@ test('自動の引き上げは3回までで、4回目の security-reviewer は�
   assert.match(r.stderr, /上限/);
 });
 
-test('上限に達したあとの通常のレビューは自動で上げずに止める', () => {
+test('上限に達したあと根本原因を書かないレビューは上げずに止める', () => {
   const home = newHome();
   spendBudget(home);
-  assert.equal(review(home, `${SOURCE}\n${ROOT}`).code, 2);
+  const r = review(home, SOURCE);
+  assert.equal(r.code, 2);
+  assert.match(r.stderr, /上限5回に達しています/);
+  assert.equal(JSON.parse(fs.readFileSync(statePath(home), 'utf8')).budget, 5);
 });
 
 test('記事や設計書のレビューは4つの観点が無くても通る', () => {
