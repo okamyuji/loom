@@ -15,7 +15,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { spawnSync } = require('child_process');
 const { stateDir } = require('./lib/state-dir');
-const { matchPush, problemOf } = require('./lib/git-cmd');
+const { matchPush, problemOf, pushedRefs } = require('./lib/git-cmd');
 const { readStdin } = require('./lib/stdin');
 
 const STATE_DIR = stateDir('security-review');
@@ -49,8 +49,10 @@ function readMarker(root) {
 }
 
 // 判定不能（git 失敗）はコード変更ありとみなす（fail-closed）
-function pushesCode(root) {
-  const out = gitOut(root, ['log', '--name-only', '--format=', 'HEAD', '--not', '--remotes']);
+// quotePath を切らないと、git は ASCII 以外の名前を "\346..." の形で出し、拡張子で判定できない
+function pushesCode(root, refs) {
+  if (refs === null) return true;
+  const out = gitOut(root, ['-c', 'core.quotePath=false', 'log', '--name-only', '--format=', ...refs, '--not', '--remotes']);
   if (out === null) return true;
   return out.split('\n').some((f) => f.trim() && !NON_CODE.test(f.trim()));
 }
@@ -77,7 +79,7 @@ function blockReason(input, m) {
   const problem = problemOf(m);
   if (problem) return `[Hook] BLOCKED: ${problem}`;
   const root = pushRoot(input.cwd || process.cwd(), m[1] || m[2] || m[3]);
-  if (!root || !pushesCode(root)) return null;
+  if (!root || !pushesCode(root, pushedRefs(root, m))) return null;
 
   const marker = readMarker(root);
   if (marker && marker.session_id === input.session_id) return null;

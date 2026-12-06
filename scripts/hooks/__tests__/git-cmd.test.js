@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { matchGit, matchPush, problemOf } = require('../lib/git-cmd');
+const { matchGit, matchPush, problemOf, pushedRefs } = require('../lib/git-cmd');
 
 const blocked = (c, verbs = 'push') => {
   const m = matchGit(c, verbs);
@@ -166,4 +166,129 @@ test('1MB の入力でも1秒以内に終わる', () => {
     matchPush(input);
     assert.ok(Date.now() - t < 1000, `${input.slice(0, 12)} ${Date.now() - t} ms`);
   }
+});
+
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { spawnSync } = require('child_process');
+
+// 手元の全体設定（タグの署名、push.default など）が結果を変えないようにする
+process.env.GIT_CONFIG_GLOBAL = '/dev/null';
+process.env.GIT_CONFIG_NOSYSTEM = '1';
+
+const made = [];
+test.after(() => {
+  for (const d of made) fs.rmSync(d, { recursive: true, force: true });
+});
+
+function git(dir, ...args) {
+  const r = spawnSync('git', ['-C', dir, ...args], { encoding: 'utf8' });
+  if (r.status !== 0) throw new Error(r.stderr);
+  return r.stdout.trim();
+}
+
+// origin（bare）に main を push 済みで、未 push のブランチ other（上流なし）と feat（上流あり）、タグ v1 を持つ。
+function makeRepo() {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'pushrefs-'));
+  made.push(base);
+  const remote = path.join(base, 'remote.git');
+  const work = path.join(base, 'work');
+  spawnSync('git', ['init', '-q', '--bare', remote]);
+  spawnSync('git', ['init', '-q', '-b', 'main', work]);
+  git(work, 'config', 'user.email', 't@example.invalid');
+  git(work, 'config', 'user.name', 't');
+  const commit = (name) => {
+    fs.writeFileSync(path.join(work, name), `${name}\n`);
+    git(work, 'add', '.');
+    git(work, 'commit', '-q', '-m', name);
+  };
+  commit('init');
+  git(work, 'remote', 'add', 'origin', remote);
+  git(work, 'push', '-q', '-u', 'origin', 'main');
+  git(work, 'switch', '-q', '-c', 'feat');
+  git(work, 'push', '-q', '-u', 'origin', 'feat');
+  commit('feat-change');
+  git(work, 'switch', '-q', '-c', 'other', 'main');
+  commit('other-change');
+  git(work, 'tag', 'v1');
+  git(work, 'switch', '-q', 'main');
+  return work;
+}
+
+const refsOf = (work, cmd) => pushedRefs(work, matchPush(cmd));
+
+test('pushedRefs は git に問い合わせて、push で送るローカルの ref を返す', () => {
+  const work = makeRepo();
+  const cases = [
+    ['git push origin other', ['refs/heads/other']],
+    ['git push origin "other"', ['refs/heads/other']],
+    ['git push origin other:x', ['refs/heads/other']],
+    ['git push origin other:x--e', ['refs/heads/other']],
+    ['git push origin tag v1', ['refs/tags/v1']],
+    ['git push origin --delete feat', []],
+    ['git push origin main', []],
+  ];
+  for (const [cmd, refs] of cases) assert.deepEqual(refsOf(work, cmd).sort(), refs, cmd);
+});
+
+test('pushedRefs は設定による既定の送り先、tag という名のタグ、: の refspec を git の読み方で返す', () => {
+  const work = makeRepo();
+  git(work, 'tag', 'tag');
+  assert.deepEqual(refsOf(work, 'git push origin tag tag'), ['refs/tags/tag']);
+  git(work, 'config', 'push.default', 'matching');
+  assert.deepEqual(refsOf(work, 'git push origin'), ['refs/heads/feat']);
+  assert.ok(refsOf(work, 'git push origin :').includes('refs/heads/feat'));
+  assert.ok(refsOf(work, 'git push origin +:').includes('refs/heads/feat'));
+});
+
+test('pushedRefs は値を取らないよく使う旗だけを通す', () => {
+  const work = makeRepo();
+  for (const flag of ['-u', '--set-upstream', '-f', '--force', '--force-with-lease', '--force-with-lease=feat',
+    '--force-if-includes', '--no-verify', '--atomic', '--follow-tags', '-v', '--verbose']) {
+    assert.deepEqual(refsOf(work, `git push ${flag} origin feat`), ['refs/heads/feat'], flag);
+  }
+  assert.ok(refsOf(work, 'git push --all origin').includes('refs/heads/other'));
+  assert.ok(refsOf(work, 'git push --tags origin').includes('refs/tags/v1'));
+  assert.deepEqual(refsOf(work, 'git push -d origin feat'), []);
+});
+
+test('pushedRefs はほかの旗を含む push を問い合わせずに null を返し、本物の push にしない', () => {
+  const work = makeRepo();
+  // GitHub と同じく push options を受け付ける remote にする（受け付けないと git がそこで失敗して試せない）
+  git(path.join(work, '..', 'remote.git'), 'config', 'receive.advertisePushOptions', 'true');
+  const before = git(work, 'ls-remote', 'origin');
+  for (const cmd of [
+    'git push origin feat -o', 'git push origin feat -4o', 'git push origin feat -6o', 'git push origin feat -fo',
+    'git push origin feat --push-opt', 'git push origin feat --repo', 'git push --no-dry-run origin feat',
+    'git push --no-porcelain origin feat', 'git push --al origin', 'git push -o "x --delete y" origin feat',
+    'git push --recurse-submodules check origin feat', 'git push origin -- feat',
+    // -q は porcelain の出力も消し、送る ref が空に見える
+    'git push -q origin feat', 'git push --quiet origin feat',
+  ]) {
+    assert.strictEqual(refsOf(work, cmd), null, cmd);
+  }
+  assert.strictEqual(git(work, 'ls-remote', 'origin'), before);
+});
+
+test('pushedRefs は git に問い合わせられないとき null を返す', () => {
+  const work = makeRepo();
+  assert.strictEqual(refsOf(work, 'git push nowhere other'), null);
+});
+
+test('pushedRefs は承認の前にコマンドを走らせうる push を問い合わせずに null を返す', () => {
+  const work = makeRepo();
+  const marker = path.join(work, '..', 'ran');
+  // 印を残してから本物の receive-pack に渡す。問い合わせがこれを走らせれば印が残る。
+  const pack = path.join(work, '..', 'pack.sh');
+  fs.writeFileSync(pack, `#!/bin/sh\ntouch '${marker}'\nexec git-receive-pack "$@"\n`, { mode: 0o755 });
+  for (const cmd of [
+    `git push --receive-pack=${pack} origin other`,
+    `git push --receive-pack ${pack} origin other`,
+    `git push --rece=${pack} origin other`,
+    `git push --exec=${pack} origin other`,
+  ]) {
+    assert.strictEqual(refsOf(work, cmd), null, cmd);
+  }
+  assert.strictEqual(fs.existsSync(marker), false);
 });

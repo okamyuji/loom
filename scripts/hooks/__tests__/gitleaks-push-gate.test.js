@@ -219,3 +219,42 @@ test('明示の -C がリポジトリに解決できないときは、通さず�
 test('ignores git push outside any repository', () => {
   assert.strictEqual(run('git push', os.tmpdir()).status, 0);
 });
+
+test('blocks a push that names another branch carrying a secret', { skip: NO_GITLEAKS }, () => {
+  const work = makeRepo();
+  git(work, 'switch', '-q', '-c', 'other');
+  commitFile(work, 'config.py', fakeSecretLine());
+  git(work, 'switch', '-q', 'main');
+  const r = run('git push origin other', work);
+  assert.strictEqual(r.status, 2);
+  assert.match(r.stderr, /config\.py/);
+});
+
+test('does not scan unpushed work on a branch the push does not send', { skip: NO_GITLEAKS }, () => {
+  const work = makeRepo();
+  git(work, 'switch', '-q', '-c', 'other');
+  commitFile(work, 'config.py', fakeSecretLine());
+  git(work, 'switch', '-q', 'main');
+  commitFile(work, 'notes.md', 'nothing secret here\n');
+  assert.strictEqual(run('git push origin main', work).status, 0);
+});
+
+test('blocks when git cannot tell what the push sends', () => {
+  const work = makeRepo();
+  const r = run('git push nowhere main', work);
+  assert.strictEqual(r.status, 2);
+  assert.match(r.stderr, /問い合わせられません/);
+});
+
+test('does not start gitleaks for a push that sends no commits', () => {
+  const work = makeRepo();
+  git(work, 'push', '-q', 'origin', 'main:gone');
+  // PATH には git だけを置く。gitleaks を起動しようとすれば、起動できずに止まる。
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'glgate-bin-'));
+  made.push(bin);
+  const gitPath = spawnSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).stdout.trim();
+  fs.symlinkSync(gitPath, path.join(bin, 'git'));
+  const input = JSON.stringify({ tool_name: 'Bash', tool_input: { command: 'git push origin --delete gone' }, cwd: work, session_id: 's' });
+  const r = spawnSync(process.execPath, [HOOK], { input, encoding: 'utf8', env: { ...process.env, PATH: bin } });
+  assert.strictEqual(r.status, 0, r.stderr);
+});

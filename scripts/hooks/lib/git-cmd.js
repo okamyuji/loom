@@ -1,5 +1,7 @@
 'use strict';
 
+const { spawnSync } = require('child_process');
+
 // Bash のコマンド文字列から git の呼び出しを探す共通部。push や commit を門で止めるために使う。
 // シェルの構文は読まない。止める形を数え上げず、許す形を1つに絞る。
 //   当たり コマンドの全体に、git の語と動詞の語（push や commit）がある。
@@ -52,6 +54,7 @@ function matchGit(raw, verbs) {
   const m = shape(verbs).exec(cmd);
   const out = m ? [cmd, undefined, undefined, m[1], m[2]] : [cmd, undefined, undefined, undefined, verb[1]];
   out.index = 0;
+  out.args = m ? (m[3] ?? '') : '';
   out.problem = m && !hasBadArgs(m[2], m[3] ?? '', cmd) ? null : MESSAGE;
   return out;
 }
@@ -73,4 +76,48 @@ function matchPush(cmd) {
   return matchGit(cmd, 'push');
 }
 
-module.exports = { matchGit, matchPush, binWord, problemOf };
+// push で送るローカルの ref を、git 自身に dry-run で聞く。旗の省略形、値を取る旗、push.default や
+// mirror の設定、`tag <name>` を自前で読むと、点検のたびに読み漏れが見つかった。
+// --no-verify は pre-push hook（E2E など）を問い合わせで二重に走らせないため。問い合わせられないときは null。
+// git は後に書いた旗を採るので、利用者の --no-dry-run や --no-porcelain に負けないよう、こちらの旗を最後に置く。
+// porcelain で送る ref の行。= は送る物が無いので外す。
+// Stryker disable next-line Regex: ref の行のほかにタブを含む行は無い
+const REF_LINE = /^[ +\-*!]\t/;
+
+// 問い合わせに渡してよい旗。値を取らず、porcelain の出力を消さない。完全一致だけを許す。
+// 省略形（--al）、短い旗の連結（-4o）、値を取る旗（-o、--repo）、打ち消し（--no-dry-run）、出力を消す旗（-q）を
+// 1つずつ読み分けると、点検のたびに、後ろに足す --dry-run を値として飲み込む形や検査を抜ける形が見つかった。
+const PROBE_FLAGS = new Set([
+  '-u', '--set-upstream', '-f', '--force', '--force-with-lease', '--force-if-includes', '--no-verify', '--atomic',
+  '--follow-tags', '-v', '--verbose', '--all', '--tags', '-d', '--delete',
+]);
+
+function probeFlag(w) {
+  return PROBE_FLAGS.has(w) || w.startsWith('--force-with-lease=');
+}
+
+function pushedRefs(root, m) {
+  // Stryker disable next-line Regex: ref の名前に引用符は入らないので、途中の引用符はどちらの形でも git に拒まれる
+  const words = (m.args.match(/\S+/g) ?? []).map((w) => w.replace(/^(['"])(.*)\1$/, '$2'));
+  // 一覧に無い旗は問い合わせない。hook は push の承認より先に走るので、--receive-pack や --exec のように
+  // 手元でコマンドを走らせる旗も、ここで止まる。
+  if (words.some((w) => w.startsWith('-') && !probeFlag(w))) return null;
+  // ext:: の送り先もコマンドを走らせる。git の既定でも使えないが、設定で開けられていても問い合わせでは使わない。
+  const r = spawnSync('git', ['-C', root, '-c', 'protocol.ext.allow=never', 'push', ...words, '--dry-run', '--porcelain', '--no-verify'], {
+    encoding: 'utf8',
+    // hook の制限時間（security-review-gate は 60 秒）より先に切り、null で止める側に倒す。
+    timeout: 30000,
+    // 端末の中で動くと、git は /dev/tty に直接パスワードを求めて止まる。試験には資格情報を求める remote が無い。
+    // Stryker disable next-line ObjectLiteral,StringLiteral
+    env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
+  });
+  if (r.status !== 0) return null;
+  // porcelain の行は「旗<TAB>送り元:送り先<TAB>要約」。= は送る物が無い ref。削除は送り元が空で、送るコミットは無い。
+  return r.stdout
+    .split('\n')
+    .filter((line) => REF_LINE.test(line))
+    .map((line) => line.split('\t')[1].split(':')[0])
+    .filter(Boolean);
+}
+
+module.exports = { matchGit, matchPush, binWord, problemOf, pushedRefs };

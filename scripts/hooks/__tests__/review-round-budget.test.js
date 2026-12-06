@@ -8,7 +8,8 @@ const os = require('node:os');
 const path = require('node:path');
 
 const SCRIPT = path.join(__dirname, '..', 'review-round-budget.js');
-const VIEWPOINTS = '観点: 入力の網羅、異常な形の入力、文書の正確さ、試験の識別力。';
+const VIEWPOINTS =
+  '観点: 入力の網羅、異常な形の入力、文書の正確さ、試験の識別力、中断と並行、移行の途中状態、エラーの伝え方、実行環境の差。同じ形の洗い出し。';
 const SOURCE = `ソースコードと公式サイトを一次情報として確認すること。${VIEWPOINTS}`;
 const ROOT = '根本原因: 指摘が収束しないのは仕様の曖昧さが原因で、仕様を確定させた。';
 
@@ -252,7 +253,7 @@ test('利用者の許可で上げた上限は既定値より優先される', ()
   assert.equal(review(home, `${SOURCE}\n${ROOT}`).code, 0);
 });
 
-test('4つの観点が無いレビュー依頼はブロックされ、欠けた観点を示し、ラウンドを消費しない', () => {
+test('観点が欠けたレビュー依頼はブロックされ、欠けた観点を示し、ラウンドを消費しない', () => {
   const home = newHome();
   const r = review(home, 'ソースコードと公式サイトを一次情報として確認すること。観点: 入力の網羅、文書の正確さ。');
   assert.equal(r.code, 2);
@@ -262,7 +263,36 @@ test('4つの観点が無いレビュー依頼はブロックされ、欠けた�
   assert.equal(fs.existsSync(statePath(home)), false);
 });
 
-test('観点対象外と理由を書いた依頼は4つの観点が無くても通る', () => {
+test('以前の4観点だけの依頼は、足した4観点を示してブロックされる', () => {
+  const home = newHome();
+  const r = review(
+    home,
+    'ソースコードと公式サイトを一次情報として確認すること。観点: 入力の網羅、異常な形の入力、文書の正確さ、試験の識別力。'
+  );
+  assert.equal(r.code, 2);
+  for (const v of ['中断と並行', '移行の途中状態', 'エラーの伝え方', '実行環境の差']) {
+    assert.match(r.stderr, new RegExp(`・${v}`));
+  }
+  for (const meaning of ['await や非同期の待ち', '旧版のデータ', '握りつぶし', 'CPU 数']) {
+    assert.match(r.stderr, new RegExp(meaning));
+  }
+  assert.equal(fs.existsSync(statePath(home)), false);
+});
+
+test('8観点だけの依頼は、同じ形の洗い出しを示してブロックされる', () => {
+  const home = newHome();
+  const r = review(
+    home,
+    'ソースコードと公式サイトを一次情報として確認すること。観点: 入力の網羅、異常な形の入力、文書の正確さ、試験の識別力、'
+      + '中断と並行、移行の途中状態、エラーの伝え方、実行環境の差。'
+  );
+  assert.equal(r.code, 2);
+  assert.match(r.stderr, /・同じ形の洗い出し/);
+  assert.match(r.stderr, /根本原因ごとに1件/);
+  assert.equal(fs.existsSync(statePath(home)), false);
+});
+
+test('観点対象外と理由を書いた依頼は観点が無くても通る', () => {
   const home = newHome();
   const r = review(home, 'ソースコードと公式サイトを一次情報として確認すること。観点対象外: 記事の文体だけを見るレビュー。');
   assert.equal(r.code, 0, r.stderr);
@@ -272,7 +302,8 @@ test('英語の観点名でも通る', () => {
   const home = newHome();
   const r = review(
     home,
-    'Cite primary sources. Check input coverage, pathological input, documentation accuracy, and test discrimination.'
+    'Cite primary sources. Check input coverage, pathological input, documentation accuracy, test discrimination, '
+      + 'interruption and concurrency, partial migration, error propagation, and environment differences. Same-shape sweep.'
   );
   assert.equal(r.code, 0, r.stderr);
 });
@@ -446,7 +477,7 @@ test('上限に達したあと根本原因を書かないレビューは上げ�
   assert.equal(JSON.parse(fs.readFileSync(statePath(home), 'utf8')).budget, 5);
 });
 
-test('記事や設計書のレビューは4つの観点が無くても通る', () => {
+test('記事や設計書のレビューは観点が無くても通る', () => {
   const home = newHome();
   const doc = 'ソースコードと公式サイトを一次情報として確認すること。docs/03-basic-design.md を敵対的レビューして。';
   const r = run(home, 'check', {
@@ -461,7 +492,7 @@ test('記事や設計書のレビューは4つの観点が無くても通る', (
   assert.equal(c.code, 0, c.stderr);
 });
 
-test('汎用のレビュー役でも差分やソースファイルを見る依頼は4つの観点を求める', () => {
+test('汎用のレビュー役でも差分やソースファイルを見る依頼は観点を求める', () => {
   const home = newHome();
   for (const prompt of [
     'ソースコードと公式サイトを一次情報として確認すること。git diff main...HEAD をレビューして。',

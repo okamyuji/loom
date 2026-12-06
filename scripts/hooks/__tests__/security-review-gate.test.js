@@ -345,3 +345,17 @@ test('exits 0 on malformed stdin in every mode', () => {
     }
   }
 });
+
+test('blocks a push that names another branch carrying unreviewed code', () => {
+  const { repo, home } = setup();
+  git(repo, 'switch', '-q', '-c', 'other');
+  commitFile(repo, 'src/a.js');
+  git(repo, 'switch', '-q', 'main');
+  assert.equal(run('gate', push(repo, 's1', 'git push origin other'), home).status, 2);
+});
+
+test('allows a push of documents whose names are not ASCII', () => {
+  const { repo, home } = setup();
+  commitFile(repo, 'docs/日本語.md');
+  assert.equal(run('gate', push(repo), home).status, 0);
+});
