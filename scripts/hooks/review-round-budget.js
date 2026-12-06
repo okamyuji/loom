@@ -47,9 +47,16 @@ const VIEWPOINTS = [
   ['異常な形の入力', /異常な形の入力|pathological input/i],
   ['文書の正確さ', /文書の正確さ|documentation accuracy/i],
   ['試験の識別力', /試験の識別力|test discrimination/i],
+  // 11/16 以降に CodeRabbit の指摘が 1000 行あたり約4.5倍になった。増えた分の大半は次の4種だった（2026-12-06）。
+  ['中断と並行', /中断と並行|interruption and concurrency/i],
+  ['移行の途中状態', /移行の途中状態|partial migration/i],
+  ['エラーの伝え方', /エラーの伝え方|error propagation/i],
+  ['実行環境の差', /実行環境の差|environment differences/i],
+  // 同じ形の不具合が1件ずつ届くと、直した次のラウンドで別の場所から同じ形が見つかり往復が増える（2026-12-06）。
+  ['同じ形の洗い出し', /同じ形の洗い出し|same[- ]shape sweep/i],
 ];
 const VIEWPOINT_OPT_OUT = /観点対象外[:：]/;
-// 4観点はコード向けなので、記事や設計書（.md だけ）のレビューには求めない。
+// 観点はコード向けなので、記事や設計書（.md だけ）のレビューには求めない。
 const CODE_REVIEWER = /(code|security|rust|go|python|typescript|java|kotlin|swift|cpp|csharp|php|perl|dart)[-_]?review/i;
 const CODE_TARGET =
   /git\s+diff|review-package|\.(rs|js|mjs|cjs|ts|tsx|jsx|py|go|rb|java|kt|kts|swift|c|cc|cpp|h|hpp|cs|dart|lua|php|pl|sh|sql)\b/;
@@ -367,6 +374,11 @@ const missingViewpoints = (missing) => [
   '  異常な形の入力: 巨大、1行だけ、同名が大量、深い入れ子のときの計算量と時間',
   '  文書の正確さ: README や手順の記述が実装と一致し、固定パスや環境依存が無いか',
   '  試験の識別力: 実装が誤っていても（代替の経路などで）通ってしまう試験が無いか',
+  '  中断と並行: await や非同期の待ちの間に、対象の削除、別の要求、利用者の操作、別端末の変更が起きても壊れないか',
+  '  移行の途中状態: 旧版のデータ、移行の途中で止まった状態、旧い設定や置き場所が残っていても正しく動くか',
+  '  エラーの伝え方: 失敗を握りつぶしたり成功と報告したりせず、部分的な失敗で結果を確定させていないか',
+  '  実行環境の差: CPU 数、シェルや言語の版、OS の権限、署名や entitlements、DB の設定の違いで動きが変わらないか',
+  '  同じ形の洗い出し: 1件見つけたら同じ形をリポジトリ全体から探し、根本原因ごとに1件の指摘として該当箇所をすべて列挙する',
   'コードのレビューと判定した根拠: レビュー役の種類、git diff、ソースファイルの拡張子のどれか。誤判定なら「観点対象外: <理由>」と書いて呼び直してください。',
 ];
 
