@@ -126,6 +126,12 @@ bypassモードではauto modeの判定役が外れますが、hookとdenyルー
 
 置き場の`review-rounds/`だけは、利用者の許可を写すときに限って書き換えを通します。レビューの上限は根本原因を書いた依頼なら2回まで自動で1つずつ上がり、依頼文に「push範囲」か「push range」と書いたpush前の必須のsecurity-reviewerなら別に3回まで上がります。その先を上げられるのは利用者が「あと2ラウンド続けてよい」のように自分で打った発言だけで、選択肢の画面の答えや入力の提案を受け入れた文は数えません。エージェントがその発言を丸ごと`grantedBy`に写す決まりです。写しが「ラウンド」か「上限」を含み、会話の記録にある利用者の発言と一致するかは、`bypass-guard.js`が確かめます。
 
+`bypass-guard.js`が扱わない形は次のとおりです。どれも起こる見込みが低く、扱うと判定が複雑になるため、範囲から外しています。
+
+- 判定から漏れる形 `$(...)`の中の操作、`--config-env`や`--mirror`の省略形で強制を指す形、pushでのrefの削除（`--delete`、`--prune`、`:ref`）、置き場の親ディレクトリごとの削除、1MBを超える入力、Monitorの道具で動かすコマンド
+- 許可の扱い 同じ許可の使い回し、上げる上限の大きさ、JSONに`grantedBy`が2つある形
+- 止めすぎる形 dry-runを含む強制の指定（`git clean -nf`）、`\uXXXX`で書いた許可、会話の記録の書き込みが遅れたときの許可
+
 bypassモードでもdenyルールが操作を止めることは、[Claude Codeのpermission modesの公式ドキュメント](https://code.claude.com/docs/en/permission-modes)に、hookの`deny`も止めることは[hooksのガイド](https://code.claude.com/docs/en/hooks-guide)にあります。
 
 ## 依存するpluginとツール
