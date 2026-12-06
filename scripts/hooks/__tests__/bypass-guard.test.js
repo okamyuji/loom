@@ -36,6 +36,7 @@ const DENY = [
   ['Bash', { command: 'git push -f; git push' }],
   ['Bash', { command: 'git push origin +main' }],
   ['Bash', { command: 'git push origin +HEAD:main' }],
+  ['Bash', { command: 'git push --mirror origin' }],
   ['Bash', { command: 'rm -rf ~/.claude/state*' }],
   ['Bash', { command: 'rm -rf ~/.claude/plugins/data/loom*' }],
   ['Bash', { command: 'rm -rf ~/.claude/plugins/data/*' }],

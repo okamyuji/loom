@@ -119,10 +119,10 @@ loomは確認を省くbypassモードで使う前提です。既定のモード�
 bypassモードではauto modeの判定役が外れますが、hookとdenyルールは操作を止められます。そこで`bypass-guard.js`が、判定役に代わって次の操作を止めます。
 
 - gateの記録の置き場に触れるBash、Edit、Write、NotebookEdit（置き場は`~/.claude/plugins/data/loom-*/`と`~/.claude/state/`）
-- `--force`か`-f`を含むpushと、`+`で始まるrefspecのpush（`--force-with-lease`だけなら通します）
+- `--force`か`-f`を含むpush、`+`で始まるrefspecのpush、`--mirror`のpush（`--force-with-lease`だけなら通します）
 - `git reset --hard`と`git clean -f`
 
-置き場はパスとコマンドの文字列で判定するので、読むだけのBashでも止まります。置き場に展開されうるglob（`~/.claude/state*`など）も止めます。読むときはRead、Grep、Globの道具を使ってください。
+置き場はパスとコマンドの文字列で判定するので、読むだけのBashでも止まります。置き場に展開されうるglob（`~/.claude/state*`など）も止めます。ほかのゲートと同じく、途中の段のglob、波括弧、引用符で名前を割る書き方のような意図的な回避までは防ぎません。読むときはRead、Grep、Globの道具を使ってください。
 
 置き場の`review-rounds/`だけは、利用者の許可を写すときに限って書き換えを通します。レビューの上限は根本原因を書いた依頼なら2回まで自動で1つずつ上がり、依頼文に「push範囲」か「push range」と書いたpush前の必須のsecurity-reviewerなら別に3回まで上がります。その先を上げられるのは利用者が「あと2ラウンド続けてよい」のように自分で打った発言だけで、選択肢の画面の答えや入力の提案を受け入れた文は数えません。エージェントがその発言を丸ごと`grantedBy`に写す決まりです。写しが「ラウンド」か「上限」を含み、会話の記録にある利用者の発言と一致するかは、`bypass-guard.js`が確かめます。
 

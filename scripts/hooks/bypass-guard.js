@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 // PreToolUse: bypassPermissions では auto mode の判定役が外れるので、その代わりに残す守り。
-//   止める   gate の記録の置き場に触れる操作、素の push --force / -f、reset --hard、clean -f
+//   止める   gate の記録の置き場に触れる操作、素の push --force / -f と + で始まる refspec と --mirror、reset --hard、clean -f
 //   確かめる review-rounds/ の書き換え。上限の引き上げを利用者が打った発言で許したときは、エージェントがここへ書く。
 //            grantedBy が、ラウンドか上限に触れたその発言の丸ごとの写しのときだけ通す。「自動」の引き上げは review-round-budget.js 自身が書くので、エージェントには許さない。
 // 置き場は lib/state-dir.js と同じ2つ（plugin の CLAUDE_PLUGIN_DATA と従来の ~/.claude/state）。
 // パスとコマンドの文字列で判定するので、Bash で言及するだけでも当たる。読むときは Read、Grep、Glob の道具を使う。
+// 文字列で見るので、途中の段の glob、波括弧、引用符で割った名前のような、わざと判定を避ける書き方は捕まえない。
 'use strict';
 
 const path = require('node:path');
@@ -37,8 +38,8 @@ const shortFlagHas = (w, ch) => /^-[a-zA-Z]+$/.test(w) && w.includes(ch);
 
 const RULES = {
   // refspec の先頭の + は、その ref だけを強制で上書きする
-  push: (args) => args.some((w) => w === '--force' || shortFlagHas(w, 'f') || w.startsWith('+'))
-    && '素の push --force / -f と + で始まる refspec は止めます。--force-with-lease を使ってください。',
+  push: (args) => args.some((w) => w === '--force' || w === '--mirror' || shortFlagHas(w, 'f') || w.startsWith('+'))
+    && '素の push --force / -f、+ で始まる refspec、--mirror は止めます。--force-with-lease を使ってください。',
   reset: (args) => args.includes('--hard')
     && 'git reset --hard は止めます。変更を退避するなら git stash を使ってください。',
   clean: (args) => args.some((w) => w === '--force' || shortFlagHas(w, 'f'))
