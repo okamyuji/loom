@@ -79,19 +79,33 @@ function matchPush(cmd) {
 // push で送るローカルの ref を、git 自身に dry-run で聞く。旗の省略形、値を取る旗、push.default や
 // mirror の設定、`tag <name>` を自前で読むと、点検のたびに読み漏れが見つかった。
 // --no-verify は pre-push hook（E2E など）を問い合わせで二重に走らせないため。問い合わせられないときは null。
+// git は後に書いた旗を採るので、利用者の --no-dry-run や --no-porcelain に負けないよう、こちらの旗を最後に置く。
 // porcelain で送る ref の行。= は送る物が無いので外す。
 // Stryker disable next-line Regex: ref の行のほかにタブを含む行は無い
 const REF_LINE = /^[ +\-*!]\t/;
+
+// 次の語を値に取る旗。--recurse-submodules も値を取るが、--dry-run を値にすると git が拒む。
+const VALUE_OPTIONS = ['--push-option', '--repo'];
+
+function takesNextWord(w) {
+  // Stryker disable next-line Regex: 末尾の o の後に文字が続く短い旗の連結は git が拒むので、$ の有無で結果は変わらない
+  if (/^-[A-Za-z]*o$/.test(w)) return true;
+  return !w.includes('=') && VALUE_OPTIONS.some((o) => o.startsWith(w));
+}
 
 function pushedRefs(root, m) {
   // Stryker disable next-line Regex: ref の名前に引用符は入らないので、途中の引用符はどちらの形でも git に拒まれる
   const words = (m.args.match(/\S+/g) ?? []).map((w) => w.replace(/^(['"])(.*)\1$/, '$2'));
   // hook は push の承認より先に走る。--receive-pack と --exec（省略形も）は手元でコマンドを走らせるので、問い合わせない。
+  // -- の後ろに足す --dry-run は refspec と読まれ、git が不正な refspec として拒む（試験で確かめる）。
   if (words.some((w) => /^--(rece|e)/.test(w))) return null;
+  // 最後の語が値を取る旗（省略形、短い旗の連結の末尾の o も）なら、後ろに足す --dry-run がその値になり本物の push になる。
+  if (words.length > 0 && takesNextWord(words.at(-1))) return null;
   // ext:: の送り先もコマンドを走らせる。git の既定でも使えないが、設定で開けられていても問い合わせでは使わない。
-  const r = spawnSync('git', ['-C', root, '-c', 'protocol.ext.allow=never', 'push', '--dry-run', '--porcelain', '--no-verify', ...words], {
+  const r = spawnSync('git', ['-C', root, '-c', 'protocol.ext.allow=never', 'push', ...words, '--dry-run', '--porcelain', '--no-verify'], {
     encoding: 'utf8',
-    timeout: 60000,
+    // hook の制限時間（security-review-gate は 60 秒）より先に切り、null で止める側に倒す。
+    timeout: 30000,
     // 端末の中で動くと、git は /dev/tty に直接パスワードを求めて止まる。試験には資格情報を求める remote が無い。
     // Stryker disable next-line ObjectLiteral,StringLiteral
     env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },

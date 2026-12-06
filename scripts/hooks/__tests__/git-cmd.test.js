@@ -255,6 +255,25 @@ test('pushedRefs は引用符の中の旗、tag という名のタグ、: の re
   assert.ok(refsOf(work, 'git push origin +:').includes('refs/heads/feat'));
 });
 
+test('pushedRefs は打ち消しの旗があっても dry-run の porcelain で問い合わせ、push しない', () => {
+  const work = makeRepo();
+  const before = git(work, 'ls-remote', 'origin', 'feat');
+  assert.deepEqual(refsOf(work, 'git push --no-porcelain origin feat'), ['refs/heads/feat']);
+  assert.deepEqual(refsOf(work, 'git push --no-dry-run origin feat'), ['refs/heads/feat']);
+  assert.strictEqual(git(work, 'ls-remote', 'origin', 'feat'), before);
+  // 最後が値を取る旗なら、後ろに足す --dry-run がその値になって本物の push になるので、問い合わせない
+  // GitHub と同じく push options を受け付ける remote にする（受け付けないと git がそこで失敗して試せない）
+  git(path.join(work, '..', 'remote.git'), 'config', 'receive.advertisePushOptions', 'true');
+  for (const cmd of ['git push origin feat -o', 'git push origin feat -fo', 'git push origin feat --push-opt', 'git push origin feat --recurse-submodules', 'git push origin feat --repo']) {
+    assert.strictEqual(refsOf(work, cmd), null, cmd);
+  }
+  assert.strictEqual(git(work, 'ls-remote', 'origin', 'feat'), before);
+  // 末尾が -o の refspec は旗ではない
+  assert.deepEqual(refsOf(work, 'git push origin feat:x-o'), ['refs/heads/feat']);
+  // -- の後ろに足した旗は refspec と読まれるので、問い合わせない
+  assert.strictEqual(refsOf(work, 'git push origin -- feat'), null);
+});
+
 test('pushedRefs は git に問い合わせられないとき null を返す', () => {
   const work = makeRepo();
   assert.strictEqual(refsOf(work, 'git push nowhere other'), null);

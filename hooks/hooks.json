@@ -57,7 +57,7 @@
           {
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/hooks/security-review-gate.js\" gate",
-            "timeout": 10
+            "timeout": 60
           }
         ]
       },
