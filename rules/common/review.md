@@ -9,3 +9,12 @@
 This applies to findings and fixes alike (user directive, 2026-10-10, all projects). Before raising a finding, read the primary source (the code at file:line, the vendor doc, the spec) and then reproduce the problem by running it: a command, a test, or the real system, with the observed output quoted. Before applying a fix, check it against the same primary sources, then run it and observe the result: a test that failed before the fix and passes after, or the live system's output. A finding or fix backed only by reading, memory, or inference is not raised and not applied. Every reviewer prompt states both requirements. When a reviewer cannot run something, the finding is marked `未確認` and is not acted on until you run it yourself.
 
 When requesting, running, or responding to a review, read the `loom:review-protocol` skill first: severity, consensus, fix verification, invariant-based review with stated preconditions, and the items every reviewer prompt must include.
+
+## Ending the review loop (user directive, 2026-12-07, all projects)
+
+Reviewing one large branch over and over, then fixing what each round finds, did not raise quality. Every whole-branch review found new edge cases, and reviewers raised settled design choices again. Work this way instead:
+
+- Tell every reviewer what is settled. Each repository's `.coderabbit.yaml` (`reviews.path_instructions`) lists the design decisions and the risks the user accepted; the GitHub review and the local CodeRabbit CLI both read it. When the user decides a finding, add the decision there in the same change.
+- Ship small. Open one pull request per task of the implementation plan, so each review sees a small diff.
+- Triage external findings once. Fix reproducible defects and failures that ordinary use triggers; answer the rest in their thread with the reason and close them. Later reviews of the same pull request look only at the fix diff.
+- Run the heavy checks (mutation testing, simulator test runs, Stryker) once, just before opening or updating the pull request. While fixing, run only the tests that cover the change. The thresholds themselves do not change.
