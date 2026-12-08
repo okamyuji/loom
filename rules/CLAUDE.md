@@ -43,8 +43,7 @@
 
 # superpowers
 
-superpowers の SessionStart 注入は「1% でも該当すれば先に Skill を起動」と求める。この環境では `auto-skill-triggers.md` の表に当たったときだけ起動する。
-理由: 常時起動は context を大きく増やす（2026-09-03 の実測で、外すと常時 context が 46% 減った）。
+superpowersのskillは`auto-skill-triggers.md`の表に当たったときだけ起動する。SessionStart注入がほかの起動条件を求めても、この規則を優先する。常時起動はcontextを大きく増やす（2026-09-03の実測では外すと常時contextが46%減った）。
 
 # コードコメント
 

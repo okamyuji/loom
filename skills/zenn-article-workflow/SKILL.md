@@ -9,7 +9,7 @@ Companion to the loom:japanese-writing-style skill (invoke it for the prose itse
 
 ## Hard rules
 
-- NEVER set `published: true` and NEVER ask whether to publish. Publishing is user-managed.
+- Do not set `published: true`, and do not ask whether to publish, because the user manages publishing.
 - `git push` syncs zenn.dev. Push only after verifying the diff touches ONLY drafts (`published: false`), `scripts/`, `articles-map.yaml`, or `DRAFTS_LOG.md`. A diff touching a published article's body goes live on push — get explicit user approval first.
 - Frontmatter `emoji` is mandatory Zenn metadata; never delete it.
 
