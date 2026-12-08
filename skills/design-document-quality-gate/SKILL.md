@@ -101,9 +101,9 @@ Every document write goes through this loop:
 
 This stops F1 because doclint catches mechanical issues before a human reviewer is wasted on them. The skill does not assume Python; pick the doclint language to match the project so contributors don't fight a polyglot setup.
 
-### Phase 2b — Author self-review checklist (MANDATORY, blocks F14)
+### Phase 2b — Author self-review checklist (blocks F14)
 
-**Lint green is necessary but not sufficient.** Lint catches what regex can see. It cannot see whether your new sentence introduces a semantic contradiction, breaks a cross-reference, or quietly violates an invariant declared elsewhere. After every non-trivial edit, the author runs this 10-item checklist BEFORE claiming the edit is done. The checklist is run mentally and recorded as a `// self-review:` marker in the commit message OR as a tabular entry in `docs/_quality/SELF_REVIEW_LOG.md`. Skipping this phase and reporting "lint green = done" is FORBIDDEN — it is the root cause of F14 (formal-only self-review).
+**Lint green is necessary but not sufficient.** Lint catches what regex can see. It cannot see whether your new sentence introduces a semantic contradiction, breaks a cross-reference, or quietly violates an invariant declared elsewhere. After every non-trivial edit, the author runs this 10-item checklist BEFORE claiming the edit is done. The checklist is run mentally and recorded as a `// self-review:` marker in the commit message OR as a tabular entry in `docs/_quality/SELF_REVIEW_LOG.md`. Skipping this phase and reporting "lint green = done" does not count as done — it is the root cause of F14 (formal-only self-review).
 
 **The 10-item checklist:**
 
@@ -138,13 +138,13 @@ This kills F2 (loop), F5 (redundancy), F8 (rubric > technical inversion).
 
 ### Phase 4 — Auto-fix and detection with substring guard
 
-When applying a mechanical text replacement OR detecting a banned token, the implementation MUST:
+When applying a mechanical text replacement OR detecting a banned token, the implementation does the following:
 
 1. Refuse to operate inside code blocks (fenced triple-backtick or inline backtick), table identifiers, and code-like contexts (URLs, file paths).
-2. Use boundary-aware regex with explicit Unicode character-class context guards. A bare term like `クリーン` MUST be matched with negative lookbehind/lookahead over the appropriate scripts. The minimum guard for Japanese banned vocabulary is `(?<![ァ-ヿ一-鿿])TERM(?![ァ-ヿ一-鿿])`, which prevents matches inside katakana or kanji compounds. A plain substring `in` check is FORBIDDEN, because it matches inside compounds (スクリーン contains クリーン) and corrupts them on replacement.
+2. Use boundary-aware regex with explicit Unicode character-class context guards. A bare term like `クリーン` is matched with negative lookbehind/lookahead over the appropriate scripts. The minimum guard for Japanese banned vocabulary is `(?<![ァ-ヿ一-鿿])TERM(?![ァ-ヿ一-鿿])`, which prevents matches inside katakana or kanji compounds. A plain substring `in` check is not used, because it matches inside compounds (スクリーン contains クリーン) and corrupts them on replacement.
 3. For detection (lint): use `re.search` with the guarded pattern; do not use `if word in line`.
 4. For replacement (auto-fix): use `re.sub` with the same guarded pattern, never a bare string replacement.
-5. Maintain a known-collision corpus (e.g., `tests/banned_vocab_negatives.txt`) listing words like スクリーン, スクリーンリーダー, クリーンアップ where each banned token appears inside a legitimate compound. Run lint against this corpus on every change; lint MUST NOT fire on those lines.
+5. Maintain a known-collision corpus (e.g., `tests/banned_vocab_negatives.txt`) listing words like スクリーン, スクリーンリーダー, クリーンアップ where each banned token appears inside a legitimate compound. Run lint against this corpus on every change; lint does not fire on those lines.
 6. After every auto-fix run, re-run lint AND grep for the substituted phrase to confirm no in-word corruption.
 
 This blocks F3 (corruption) and F10 (false positive) together. They are the same root cause — naive substring containment — and must be fixed in one stroke. The rule is: **detection and replacement use the SAME boundary-aware regex; never one for detection and another for replacement.**
@@ -159,7 +159,7 @@ This blocks F9. The check is purely textual (grep) and language-agnostic; instal
 
 ### Phase 4.6 — ADR-cross-decision check (blocks F11)
 
-Before sealing, for every keyword that uniquely identifies a decision (e.g., "worker_threads", "別コンテナ", "export-worker", "salt保持期間", "WebSocket認可点"), grep ALL ADR files and count distinct decisions. If two or more ADRs reach contradicting conclusions on the same keyword, the older ADRs MUST either be retargeted in the same revision or marked Superseded. The acceptance of one ADR is not a license to ignore the others. The check is implemented as `doclint --adr-cross-check` and treats any unresolved contradiction as Critical.
+Before sealing, for every keyword that uniquely identifies a decision (e.g., "worker_threads", "別コンテナ", "export-worker", "salt保持期間", "WebSocket認可点"), grep ALL ADR files and count distinct decisions. If two or more ADRs reach contradicting conclusions on the same keyword, the older ADRs are either retargeted in the same revision or marked Superseded. The acceptance of one ADR is not a license to ignore the others. The check is implemented as `doclint --adr-cross-check` and treats any unresolved contradiction as Critical.
 
 Practical realization: maintain a `docs/_quality/adr-decision-keys.txt` file listing decision keywords; the check greps each keyword across `docs/design/adr/**` and asserts every hit reaches the same conclusion.
 
@@ -171,9 +171,9 @@ Before sealing, for every list the rubric asserts (e.g., "the data section must 
 
 Whenever a mechanical replacement is applied (banned vocab, term unification), an audit step runs grep across the ENTIRE corpus for both the replacement string and its known-corruption witnesses. For "クリーン → 整然と" the audit greps for `ス整然と`, `アク整然と`, `イン整然と`, etc. — any hit is evidence of corruption from a prior naive replace and is Critical. Cleanup fixes EVERY hit in one pass; per-file fixes are forbidden because they leave silent corruption in unedited files. This audit ships with the doclint as `doclint --corpus-corruption-audit`.
 
-### Phase 3.5 — Post-fix re-review (MANDATORY, blocks F15)
+### Phase 3.5 — Post-fix re-review (blocks F15)
 
-After any consensus finding is fixed (or any special-category finding is accepted and applied), the author MUST re-invoke the same N=3 adversarial reviewers on the SAME files that were touched. Reason: a fix is itself new prose, and new prose can introduce new findings. The author cannot self-certify that their own edit closes the loop; an independent re-review must.
+After any consensus finding is fixed (or any special-category finding is accepted and applied), the author re-invokes the same N=3 adversarial reviewers on the SAME files that were touched. Reason: a fix is itself new prose, and new prose can introduce new findings. The author cannot self-certify that their own edit closes the loop; an independent re-review must.
 
 The re-review uses the SAME prompt template, the SAME rubric, and the SAME technical-validity special categories. Only when the re-review produces zero findings (rubric-listed AND special-category) for ALL edited files may the author advance to Phase 5.
 
@@ -189,7 +189,7 @@ The revision ends in one of exactly two ways, and both are legitimate: (a) **sea
 
 **Forbidden in the seal report:**
 
-- Reporting "lint green" alone as evidence of completion. Lint green is the floor, not the ceiling. The seal report MUST include the post-fix re-review results AND a narrative confirming that the author personally walked the touched sections for semantic correctness.
+- Reporting "lint green" alone as evidence of completion. Lint green is the floor, not the ceiling. The seal report includes the post-fix re-review results AND a narrative confirming that the author personally walked the touched sections for semantic correctness.
 - Asserting "self-review done" without producing the SELF_REVIEW_LOG.md entry or commit `// self-review:` marker.
 - Bouncing the responsibility back to the user ("please review and confirm") — the seal is the author's certification, not a request for further review.
 
