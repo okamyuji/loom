@@ -293,6 +293,26 @@ test('commit -p and --patch read the work tree', () => {
 test('a scan past its time budget blocks the commit', () => {
   const r = repo();
   assert.match(decide(cm(r.dir, '-m', 'x'), { budgetMs: 0 }), /読めません/);
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'supp-slowgit-'));
+  fs.writeFileSync(path.join(bin, 'git'), '#!/bin/sh\nsleep 5\n', { mode: 0o755 });
+  const saved = process.env.PATH;
+  process.env.PATH = `${bin}${path.delimiter}${saved}`;
+  try {
+    const started = Date.now();
+    assert.match(decide(cm(r.dir, '-m', 'x'), { budgetMs: 300 }), /読めません/);
+    assert.ok(Date.now() - started < 3000);
+  } finally {
+    process.env.PATH = saved;
+  }
+});
+
+test('parentheses inside a quoted message do not narrow the commit to its words', () => {
+  const r = repo();
+  r.write('a.ts', '// @ts-ignore\n');
+  r.write('b.ts', 'x\n');
+  r.git('add', 'a.ts');
+  for (const m of ['"fix: read paths (CodeRabbit)"', '"update b.ts (typo)"', "'a b (c)'"])
+    assert.match(decide(cm(r.dir, '-m', m)), /a\.ts: /, m);
 });
 
 test('NOLINTNEXTLINE and NOLINTBEGIN are caught in C++', () => {

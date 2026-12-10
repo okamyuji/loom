@@ -49,7 +49,6 @@ const hasMarker = (line) => MARKERS.some((re) => re.test(line));
 
 // 1 行に 2 つ目の印を足す変更も、別の種類の印への入れ替えも見逃さないよう、種類ごとに出現を数える
 const kindCounts = (text) => GLOBAL_MARKERS.map((re) => (String(text ?? '').match(re) ?? []).length);
-const countMarkers = (text) => kindCounts(text).reduce((a, b) => a + b, 0);
 
 function addsMarker(before, after) {
   const was = kindCounts(before);
@@ -186,7 +185,8 @@ function addedPathspecs(adds) {
 
 // パスだけを指定した commit は、index に関係なくそのパスの作業ツリーの中身だけを入れる
 function commitOf(command) {
-  const segments = String(command).split(/[;&|()\n]+/).map(wordsOf);
+  // 引用符の中の ; & | ( ) はメッセージの文字なので、引用符の外でだけ区切る
+  const segments = (String(command).match(/(?:"[^"]*"|'[^']*'|[^;&|()\n"']|["'])+/g) ?? []).map(wordsOf);
   const calls = segments.map(gitCall).filter(Boolean);
   const commit = calls.find((c) => c.sub === 'commit');
   if (commit?.unsafe || segments.some((w) => prefixedCommit(w) || shellCommit(dropPrefix(w).words))) return { unreadable: true };
@@ -301,7 +301,7 @@ function decide(input, { budgetMs = SCAN_BUDGET_MS } = {}) {
   return tool === 'Bash' ? decideCommit(ti, input.cwd, budgetMs) : null;
 }
 
-module.exports = { decide, commitOf, countMarkers, isCode };
+module.exports = { decide, commitOf, isCode };
 
 if (require.main === module) {
   let data = '';
