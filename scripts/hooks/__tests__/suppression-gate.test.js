@@ -120,12 +120,42 @@ test('blocks when the diff cannot be read', () => {
   assert.match(decide(bash(`git -C ${dir} commit -m x`)), /差分を読めません/);
 });
 
-test('git global options before commit are skipped', () => {
-  assert.deepStrictEqual(commitOf('git -c k=v --no-pager commit -m x'), { dir: undefined, worktree: false });
-  assert.deepStrictEqual(commitOf('/usr/bin/git -C "/a b" commit -a'), { dir: '/a b', worktree: true });
-  assert.deepStrictEqual(commitOf('(git commit -m x)'), { dir: undefined, worktree: false });
+test('git global options and command prefixes before commit are skipped', () => {
+  const plain = { dir: undefined, tracked: false, untracked: [] };
+  assert.deepStrictEqual(commitOf('git -c k=v --no-pager commit -m x'), plain);
+  assert.deepStrictEqual(commitOf('FOO=1 env -i git commit -m x'), plain);
+  assert.deepStrictEqual(commitOf('sudo git commit -m x'), plain);
+  assert.deepStrictEqual(commitOf('/usr/bin/git -C "/a b" commit -a'), { dir: '/a b', tracked: true, untracked: [] });
+  assert.deepStrictEqual(commitOf('git -C ~/x commit -m x'), { dir: path.join(os.homedir(), 'x'), tracked: false, untracked: [] });
+  assert.deepStrictEqual(commitOf('(git commit -m x)'), plain);
+  assert.deepStrictEqual(commitOf('git add a.ts && git add -u && git commit -m x'), { dir: undefined, tracked: true, untracked: [['a.ts']] });
   assert.strictEqual(commitOf('git log --grep commit'), null);
   assert.strictEqual(commitOf('echo git commit'), null);
+});
+
+test('file names with spaces or quotes are still read', () => {
+  const r = repo();
+  r.write('sp ace.js', '// eslint-disable-next-line\n');
+  r.write('q"uote.js', '// eslint-disable\n');
+  r.git('add', '.');
+  const reason = decide(bash(`git -C ${r.dir} commit -m x`));
+  assert.match(reason, /sp ace\.js: /);
+  assert.match(reason, /q"uote\.js: /);
+});
+
+test('commit -a does not read untracked files, and git add reads only the files it names', () => {
+  const r = repo();
+  r.write('stray.ts', '// @ts-ignore\n');
+  assert.strictEqual(decide(bash(`git -C ${r.dir} commit -am x`)), null);
+  r.write('b.ts', 'ok();\n');
+  assert.strictEqual(decide(bash(`git -C ${r.dir} add b.ts && git -C ${r.dir} commit -m x`)), null);
+  assert.match(decide(bash(`git -C ${r.dir} add stray.ts && git -C ${r.dir} commit -m x`)), /stray\.ts/);
+});
+
+test('flake8 and ruff noqa, Kotlin file suppress, Rust expect and stylelint are caught', () => {
+  for (const [f, m] of [['/r/a.py', '# flake8: noqa'], ['/r/a.py', '# ruff: noqa'], ['/r/a.kt', '@file:Suppress("x")'], ['/r/a.rs', '#[expect(dead_code)]'], ['/r/a.pyi', 'x  # type: ignore'], ['/r/a.css', '/* stylelint-disable */']]) {
+    assert.ok(decide(edit(f, '', m)), `${f} ${m}`);
+  }
 });
 
 test('a -C run skips this hook\'s own files whatever the hook cwd is', () => {
@@ -135,4 +165,22 @@ test('a -C run skips this hook\'s own files whatever the hook cwd is', () => {
   const code = `process.chdir(require('os').tmpdir()); const { decide } = require(${JSON.stringify(gate)}); console.log(JSON.stringify(decide({ tool_name: 'Bash', tool_input: { command: ${JSON.stringify(command)} } })))`;
   const out = spawnSync(process.execPath, ['-e', code], { encoding: 'utf8' });
   assert.strictEqual(out.stdout.trim(), 'null', out.stderr);
+});
+
+test('moving a file that already holds a suppression is not blocked, but adding one while moving is', () => {
+  const r = repo();
+  r.write('old.ts', `// @ts-ignore\n${'line();\n'.repeat(20)}`);
+  r.git('add', '.');
+  r.git('commit', '-q', '-m', 'old');
+  r.git('mv', 'old.ts', 'moved.ts');
+  assert.strictEqual(decide(bash(`git -C ${r.dir} commit -m x`)), null);
+  r.write('moved.ts', `// @ts-ignore\n${'line();\n'.repeat(20)}// eslint-disable-line\n`);
+  r.git('add', '.');
+  assert.match(decide(bash(`git -C ${r.dir} commit -m x`)), /moved\.ts: \/\/ eslint-disable-line/);
+});
+
+test('a mode-only change adds no lines', () => {
+  const r = repo();
+  r.git('update-index', '--chmod=+x', 'a.ts');
+  assert.strictEqual(decide(bash(`git -C ${r.dir} commit -m x`)), null);
 });

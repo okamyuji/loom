@@ -4,16 +4,18 @@
 // 既にある抑制を消す編集は通す（新しい文字列の印の数が、置き換える前より増えたときだけ止める）。
 const { spawnSync } = require('child_process');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 
 const MARKERS = [
   /\b(?:eslint|oxlint|biome)-disable\b/,
   /\bbiome-ignore\b/,
+  /\bstylelint-disable\b/,
   /\bdeno-lint-ignore\b/,
   /\bStryker\s+disable\b/,
   /@ts-(?:ignore|expect-error|nocheck)\b/,
   /\b(?:istanbul|c8|v8)\s+ignore\b/,
-  /#\s*noqa\b/,
+  /#\s*(?:\w+:\s*)?noqa\b/,
   /#\s*type:\s*ignore\b/,
   /#\s*pyright:\s*ignore\b/,
   /#\s*mypy:\s*ignore/,
@@ -21,10 +23,10 @@ const MARKERS = [
   /#\s*nosec\b/,
   /\bpylint:\s*disable\b/,
   /\bnolint(?::|\b)/i,
-  /#!?\[allow\(/,
+  /#!?\[(?:allow|expect)\(/,
   /#pragma\s+warning\s+disable\b/,
   /@SuppressWarnings\b/,
-  /@Suppress\(/,
+  /@(?:file:)?Suppress\(/,
   /\brubocop:disable\b/,
   /\bswiftlint:disable\b/,
   /\bNOSONAR\b/,
@@ -36,7 +38,7 @@ const MARKERS = [
 const CODE_EXT = new Set([
   '.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs', '.py', '.go', '.rs', '.rb', '.java', '.kt', '.kts',
   '.swift', '.php', '.cs', '.sh', '.bash', '.zsh', '.dart', '.vue', '.svelte', '.c', '.h', '.cc', '.cpp', '.cxx',
-  '.hpp', '.m', '.mm', '.scala', '.ex', '.exs', '.lua',
+  '.hpp', '.m', '.mm', '.scala', '.ex', '.exs', '.lua', '.pyi', '.css', '.scss', '.less', '.html', '.ps1', '.groovy', '.hs',
 ]);
 
 // このフックの本体と試験は印を文字列として持つ
@@ -79,20 +81,30 @@ function wordsOf(segment) {
 
 const GIT_OPTS_WITH_VALUE = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace']);
 const COMMIT_OPTS_WITH_VALUE = new Set(['-m', '-F', '-C', '-c', '-t', '--author', '--date', '--fixup', '--squash', '--file', '--message', '--template']);
+const PREFIX_WORDS = new Set(['env', 'command', 'sudo', 'time', 'nice', 'nohup', 'exec']);
+
+// 先頭の NAME=value と env などの前置きを飛ばす
+function dropPrefix(words) {
+  const i = words.findIndex((w) => !/^\w+=/.test(w) && !PREFIX_WORDS.has(w) && !w.startsWith('-'));
+  return i < 0 ? [] : words.slice(i);
+}
+
+const expandHome = (p) => (p !== undefined && p.startsWith('~/') ? path.join(os.homedir(), p.slice(2)) : p);
 
 // git のグローバルオプションを飛ばし、サブコマンドとその引数と -C の値を返す
-function gitCall(words) {
+function gitCall(all) {
+  const words = dropPrefix(all);
   if (path.basename(words[0] ?? '') !== 'git') return null;
   let dir;
   let i = 1;
   while (i < words.length && words[i].startsWith('-')) {
-    if (words[i] === '-C') dir = words[i + 1];
+    if (words[i] === '-C') dir = expandHome(words[i + 1]);
     i += GIT_OPTS_WITH_VALUE.has(words[i]) ? 2 : 1;
   }
   return { dir, sub: words[i], args: words.slice(i + 1) };
 }
 
-// -a、-i、パスの指定があると、index にまだ無い変更も commit に入る
+// -a、-i、パスの指定があると、index にまだ無い追跡中のファイルの変更も commit に入る
 function readsWorkTree(args) {
   for (let i = 0; i < args.length; i += 1) {
     const a = args[i];
@@ -104,12 +116,19 @@ function readsWorkTree(args) {
   return false;
 }
 
+// 同じコマンドの git add が新しく取り込む未追跡のファイルの pathspec。-u は未追跡を取り込まない
+function addedPathspecs(adds) {
+  return adds
+    .filter((c) => !c.args.some((a) => a === '-u' || a === '--update'))
+    .map((c) => c.args.filter((a) => !a.startsWith('-')));
+}
+
 function commitOf(command) {
   const calls = String(command).split(/[;&|()\n]+/).map((s) => gitCall(wordsOf(s))).filter(Boolean);
   const commit = calls.find((c) => c.sub === 'commit');
   if (!commit) return null;
-  const added = calls.some((c) => c.sub === 'add');
-  return { dir: commit.dir, worktree: added || readsWorkTree(commit.args) };
+  const adds = calls.filter((c) => c.sub === 'add');
+  return { dir: commit.dir, tracked: adds.length > 0 || readsWorkTree(commit.args), untracked: addedPathspecs(adds) };
 }
 
 const MAX_DIFF = 256 * 1024 * 1024;
@@ -119,33 +138,56 @@ function git(dir, args) {
   return r.error || r.status !== 0 ? null : r.stdout;
 }
 
-// hunk の中の "+++ " は追加行なので、ファイル名として読まない
-function hitsInDiff(diff, dir) {
+const namesOf = (out) => out.split('\0').filter(Boolean);
+
+// --name-status -z は「状態 NUL パス」、名前を変えたときだけ「状態 NUL 元 NUL 先」と並ぶ
+function changedFiles(out) {
+  const parts = namesOf(out);
+  const files = [];
+  for (let i = 0; i < parts.length; i += parts[i].startsWith('R') ? 3 : 2) {
+    files.push(parts[i].startsWith('R') ? { from: parts[i + 1], to: parts[i + 2] } : { to: parts[i + 1] });
+  }
+  return files;
+}
+
+// 追加行は最初の hunk より後にだけある。hunk の無い diff（モードだけの変更など）には追加行が無い
+function addedLines(diff) {
+  const at = diff.indexOf('\n@@');
+  return at < 0 ? [] : diff.slice(at + 1).split('\n').filter((l) => l.startsWith('+'));
+}
+
+// diff の見出しのファイル名は空白や引用符で形が変わるので、名前は -z の一覧から取り、ファイルごとに追加行を読む。
+// 名前を変えたファイルは元のパスも渡し、移しただけの行を追加と数えない
+function trackedHits(dir, range) {
+  const out = git(dir, ['diff', '-M', '--name-status', '-z', '--diff-filter=ACMR', ...range]);
+  if (out === null) return null;
   const hits = [];
-  let file = '';
-  let inHunk = false;
-  for (const line of diff.split('\n')) {
-    if (line.startsWith('diff --git ')) inHunk = false;
-    else if (!inHunk && line.startsWith('+++ ')) file = line.replace(/^\+\+\+ (b\/)?/, '');
-    else if (line.startsWith('@@')) inHunk = true;
-    else if (inHunk && line.startsWith('+') && isCode(file, dir) && hasMarker(line)) hits.push(`${file}: ${line.slice(1).trim()}`);
+  for (const { from, to } of changedFiles(out).filter((f) => isCode(f.to, dir))) {
+    const paths = [from, to].filter(Boolean).map((f) => `:(literal)${f}`);
+    const diff = git(dir, ['diff', '-M', '--no-ext-diff', '--no-textconv', '-U0', '--no-color', ...range, '--', ...paths]);
+    if (diff === null) return null;
+    for (const line of addedLines(diff)) if (hasMarker(line)) hits.push(`${to}: ${line.slice(1).trim()}`);
   }
   return hits;
 }
 
-function untrackedHits(dir) {
-  const list = git(dir, ['ls-files', '--others', '--exclude-standard', '-z']);
-  if (list === null) return null;
-  return list.split('\0').filter((f) => f && isCode(f, dir)).flatMap((f) =>
-    readOrEmpty(path.join(dir, f)).split('\n').filter(hasMarker).map((l) => `${f}: ${l.trim()}`));
+function untrackedHits(dir, pathspecs) {
+  const hits = [];
+  for (const spec of pathspecs) {
+    const list = git(dir, ['ls-files', '--others', '--exclude-standard', '-z', '--', ...spec]);
+    if (list === null) return null;
+    for (const f of namesOf(list).filter((n) => isCode(n, dir))) {
+      for (const l of readOrEmpty(path.join(dir, f)).split('\n').filter(hasMarker)) hits.push(`${f}: ${l.trim()}`);
+    }
+  }
+  return hits;
 }
 
-function addedSuppressions(dir, worktree) {
-  const base = ['diff', '--no-ext-diff', '--no-textconv', '-U0', '--no-color'];
+function addedSuppressions(dir, commit) {
   const hasHead = git(dir, ['rev-parse', '--verify', '-q', 'HEAD']) !== null;
-  const diff = git(dir, worktree && hasHead ? [...base, 'HEAD'] : [...base, '--cached']);
-  const extra = worktree ? untrackedHits(dir) : [];
-  return diff === null || extra === null ? null : [...hitsInDiff(diff, dir), ...extra];
+  const tracked = trackedHits(dir, commit.tracked && hasHead ? ['HEAD'] : ['--cached']);
+  const untracked = untrackedHits(dir, commit.untracked);
+  return tracked === null || untracked === null ? null : [...tracked, ...untracked];
 }
 
 const FILE_TOOLS = new Set(['Edit', 'Write', 'MultiEdit']);
@@ -159,7 +201,7 @@ function decideCommit(ti, cwd) {
   const commit = commitOf(ti.command ?? '');
   if (!commit) return null;
   const dir = commit.dir ?? cwd ?? process.cwd();
-  const hits = addedSuppressions(dir, commit.worktree);
+  const hits = addedSuppressions(dir, commit);
   if (hits === null) return `${dir} の差分を読めません。git の状態を確かめてから commit し直してください。`;
   return hits.length > 0 ? `commit に入る変更に抑制の印があります:\n${hits.slice(0, 10).join('\n')}` : null;
 }
