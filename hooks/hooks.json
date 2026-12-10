@@ -126,7 +126,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/hooks/suppression-gate.js\""
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/hooks/suppression-gate.js\"",
+            "timeout": 30
           }
         ]
       }

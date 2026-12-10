@@ -24,6 +24,7 @@ const EXPECTED = [
   { event: 'PreToolUse', matcher: 'Bash', runner: 'node', script: h('coderabbit-merge-gate.js'), timeout: 60 },
   { event: 'PreToolUse', matcher: 'Bash', runner: 'node', script: h('pbt-push-gate.js'), timeout: 30 },
   { event: 'PreToolUse', matcher: 'Skill', runner: 'node', script: h('tla-plan-gate.js'), timeout: 30 },
+  { event: 'PreToolUse', matcher: 'Edit|Write|MultiEdit|Bash', runner: 'node', script: h('suppression-gate.js'), timeout: 30 },
   { event: 'SessionStart', runner: 'node', script: 'ja-style/check.js', args: 'session-start', timeout: 5 },
   { event: 'UserPromptSubmit', runner: 'bash', script: h('respond-before-acting.sh'), timeout: 5 },
   { event: 'UserPromptSubmit', runner: 'node', script: h('ponytail-review-gate.js'), args: 'mark', timeout: 10 },
