@@ -128,7 +128,7 @@ test('git global options and command prefixes before commit are skipped', () => 
   assert.deepStrictEqual(commitOf('/usr/bin/git -C "/a b" commit -a'), { dir: '/a b', tracked: true, untracked: [] });
   assert.deepStrictEqual(commitOf('git -C ~/x commit -m x'), { dir: path.join(os.homedir(), 'x'), tracked: false, untracked: [] });
   assert.deepStrictEqual(commitOf('(git commit -m x)'), plain);
-  assert.deepStrictEqual(commitOf('git add a.ts && git add -u && git commit -m x'), { dir: undefined, tracked: true, untracked: [['a.ts']] });
+  assert.deepStrictEqual(commitOf('git add a.ts && git add -u && git commit -m x'), { dir: undefined, tracked: true, untracked: [{ paths: ['a.ts'], force: false }] });
   assert.strictEqual(commitOf('git log --grep commit'), null);
   assert.strictEqual(commitOf('echo git commit'), null);
 });
@@ -183,4 +183,41 @@ test('a mode-only change adds no lines', () => {
   const r = repo();
   r.git('update-index', '--chmod=+x', 'a.ts');
   assert.strictEqual(decide(bash(`git -C ${r.dir} commit -m x`)), null);
+});
+
+test('a commit run from a subdirectory still reads every tracked file', () => {
+  const r = repo();
+  fs.mkdirSync(path.join(r.dir, 'pkg', 'sub'), { recursive: true });
+  r.write('top.ts', '// eslint-disable\n');
+  r.write('pkg/sub/a.ts', '// eslint-disable-next-line\n');
+  r.git('add', '-A');
+  const sub = path.join(r.dir, 'pkg', 'sub');
+  for (const input of [{ ...bash('git commit -m x'), cwd: sub }, bash(`git -C ${sub} commit -m x`)]) {
+    const reason = decide(input);
+    assert.match(reason, /top\.ts: /);
+    assert.match(reason, /pkg\/sub\/a\.ts: /);
+  }
+});
+
+test('a git add in a subdirectory reads the untracked files relative to it', () => {
+  const r = repo();
+  fs.mkdirSync(path.join(r.dir, 'pkg'));
+  r.write('pkg/n.ts', '// @ts-ignore\n');
+  const pkg = path.join(r.dir, 'pkg');
+  assert.match(decide(bash(`git -C ${pkg} add n.ts && git -C ${pkg} commit -m x`)), /n\.ts/);
+});
+
+test('commands that only look like a commit are stopped as unreadable', () => {
+  const r = repo();
+  for (const c of ['FOO="a b" git commit -m x', 'env -u X git commit -m x', "bash -c 'git commit -m x'"]) {
+    assert.match(decide({ ...bash(c), cwd: r.dir }), /読めません/, c);
+  }
+  for (const c of ['git log --grep commit', 'grep -n "git commit" notes.txt', 'echo git commit']) assert.strictEqual(decide({ ...bash(c), cwd: r.dir }), null, c);
+});
+
+test('git add -f reads an ignored file it takes in', () => {
+  const r = repo();
+  r.write('.gitignore', 'ig.ts\n');
+  r.write('ig.ts', '// eslint-disable\n');
+  assert.match(decide(bash(`git -C ${r.dir} add -f ig.ts && git -C ${r.dir} commit -m x`)), /ig\.ts/);
 });

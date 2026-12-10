@@ -120,13 +120,23 @@ function readsWorkTree(args) {
 function addedPathspecs(adds) {
   return adds
     .filter((c) => !c.args.some((a) => a === '-u' || a === '--update'))
-    .map((c) => c.args.filter((a) => !a.startsWith('-')));
+    .map((c) => ({ paths: c.args.filter((a) => !a.startsWith('-')), force: c.args.some((a) => a === '-f' || a === '--force') }));
+}
+
+// git と commit の語があるのに git の呼び出しとして読めない区切り（前置き、bash -c、引用符の崩れ）
+const SHELLS = new Set(['sh', 'bash', 'zsh']);
+function looksLikeCommit(segment) {
+  const first = wordsOf(segment)[0] ?? '';
+  const prefixed = /^\w+=/.test(first) || PREFIX_WORDS.has(first) || SHELLS.has(path.basename(first));
+  return prefixed && /(^|[\s'"/])git\b[\s\S]*\bcommit\b/.test(segment);
 }
 
 function commitOf(command) {
-  const calls = String(command).split(/[;&|()\n]+/).map((s) => gitCall(wordsOf(s))).filter(Boolean);
+  const segments = String(command).split(/[;&|()\n]+/);
+  const parsed = segments.map((s) => gitCall(wordsOf(s)));
+  const calls = parsed.filter(Boolean);
   const commit = calls.find((c) => c.sub === 'commit');
-  if (!commit) return null;
+  if (!commit) return segments.some((s, i) => parsed[i] === null && looksLikeCommit(s)) ? { unreadable: true } : null;
   const adds = calls.filter((c) => c.sub === 'add');
   return { dir: commit.dir, tracked: adds.length > 0 || readsWorkTree(commit.args), untracked: addedPathspecs(adds) };
 }
@@ -158,13 +168,13 @@ function addedLines(diff) {
 
 // diff の見出しのファイル名は空白や引用符で形が変わるので、名前は -z の一覧から取り、ファイルごとに追加行を読む。
 // 名前を変えたファイルは元のパスも渡し、移しただけの行を追加と数えない
-function trackedHits(dir, range) {
-  const out = git(dir, ['diff', '-M', '--name-status', '-z', '--diff-filter=ACMR', ...range]);
+function trackedHits(top, range) {
+  const out = git(top, ['diff', '-M', '--name-status', '-z', '--diff-filter=ACMR', ...range]);
   if (out === null) return null;
   const hits = [];
-  for (const { from, to } of changedFiles(out).filter((f) => isCode(f.to, dir))) {
+  for (const { from, to } of changedFiles(out).filter((f) => isCode(f.to, top))) {
     const paths = [from, to].filter(Boolean).map((f) => `:(literal)${f}`);
-    const diff = git(dir, ['diff', '-M', '--no-ext-diff', '--no-textconv', '-U0', '--no-color', ...range, '--', ...paths]);
+    const diff = git(top, ['diff', '-M', '--no-ext-diff', '--no-textconv', '-U0', '--no-color', ...range, '--', ...paths]);
     if (diff === null) return null;
     for (const line of addedLines(diff)) if (hasMarker(line)) hits.push(`${to}: ${line.slice(1).trim()}`);
   }
@@ -173,8 +183,8 @@ function trackedHits(dir, range) {
 
 function untrackedHits(dir, pathspecs) {
   const hits = [];
-  for (const spec of pathspecs) {
-    const list = git(dir, ['ls-files', '--others', '--exclude-standard', '-z', '--', ...spec]);
+  for (const { paths, force } of pathspecs) {
+    const list = git(dir, ['ls-files', '--others', ...(force ? [] : ['--exclude-standard']), '-z', '--', ...paths]);
     if (list === null) return null;
     for (const f of namesOf(list).filter((n) => isCode(n, dir))) {
       for (const l of readOrEmpty(path.join(dir, f)).split('\n').filter(hasMarker)) hits.push(`${f}: ${l.trim()}`);
@@ -183,9 +193,12 @@ function untrackedHits(dir, pathspecs) {
   return hits;
 }
 
+// diff の一覧はルートからの相対なのでルートで読む。git add の pathspec はそのコマンドの cwd からの相対なので dir で読む
 function addedSuppressions(dir, commit) {
+  const top = git(dir, ['rev-parse', '--show-toplevel']);
+  if (top === null) return null;
   const hasHead = git(dir, ['rev-parse', '--verify', '-q', 'HEAD']) !== null;
-  const tracked = trackedHits(dir, commit.tracked && hasHead ? ['HEAD'] : ['--cached']);
+  const tracked = trackedHits(top.trim(), commit.tracked && hasHead ? ['HEAD'] : ['--cached']);
   const untracked = untrackedHits(dir, commit.untracked);
   return tracked === null || untracked === null ? null : [...tracked, ...untracked];
 }
@@ -200,6 +213,7 @@ function decideFileEdit(tool, ti) {
 function decideCommit(ti, cwd) {
   const commit = commitOf(ti.command ?? '');
   if (!commit) return null;
+  if (commit.unreadable) return 'commit のコマンドを読めません。前置きや bash -c を付けず、`git [-C <パス>] commit ...` の形で打ってください。';
   const dir = commit.dir ?? cwd ?? process.cwd();
   const hits = addedSuppressions(dir, commit);
   if (hits === null) return `${dir} の差分を読めません。git の状態を確かめてから commit し直してください。`;
