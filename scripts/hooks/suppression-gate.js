@@ -130,12 +130,19 @@ function shellCommit(words) {
 }
 
 // -a、-i、パスの指定（ファイルに書いた指定を含む）があると、index にまだ無い追跡中のファイルの変更も commit に入る
-const WORK_TREE_OPTS = /^(?:--all|--include|--|--pathspec-from-file(?:=.*)?)$/;
+const WORK_TREE_OPTS = ['--all', '--include', '--pathspec-from-file'];
+
+// git は長いオプションの省略形（--pathspec-from など）も受け付けるので、前方一致で見る。
+// 曖昧な省略形は git が止めるので、ここで多めに当たっても commit は通らない
+function isWorkTreeOpt(a) {
+  const name = a.split('=')[0];
+  return a === '--' || (name.length > 3 && name.startsWith('--') && WORK_TREE_OPTS.some((o) => o.startsWith(name)));
+}
 
 function readsWorkTree(args) {
   for (let i = 0; i < args.length; i += 1) {
     const a = args[i];
-    if (WORK_TREE_OPTS.test(a)) return true;
+    if (isWorkTreeOpt(a)) return true;
     if (/^-[a-zA-Z]+$/.test(a) && /[ai]/.test(a.replace(/[mFCct].*$/, ''))) return true;
     if (!a.startsWith('-')) return true;
     if (COMMIT_OPTS_WITH_VALUE.has(a) || /^-[a-zA-Z]*[mFCct]$/.test(a)) i += 1;

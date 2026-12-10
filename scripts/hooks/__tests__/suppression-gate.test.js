@@ -276,5 +276,8 @@ test('--pathspec-from-file reads the work tree', () => {
   r.write('a.ts', '// eslint-disable-next-line\n');
   r.write('list.txt', 'a.ts\n');
   const run = (opts) => decide(bash(['git', '-C', r.dir, 'com' + 'mit', ...opts, '-m', 'x'].join(' ')));
-  for (const opts of [['--pathspec-from-file=list.txt'], ['--pathspec-from-file', 'list.txt']]) assert.match(run(opts), /a\.ts: /, opts.join(' '));
+  for (const opts of [['--pathspec-from-file=list.txt'], ['--pathspec-from-file', 'list.txt'], ['--pathspec-from=list.txt'], ['--inc', 'a.ts']]) {
+    assert.match(run(opts), /a\.ts: /, opts.join(' '));
+  }
+  assert.strictEqual(run(['--no-verify']), null);
 });
