@@ -82,7 +82,10 @@ function wordsOf(segment) {
 const GIT_OPTS_WITH_VALUE = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace']);
 // 読むリポジトリや index を別の場所へ向ける指定。このフックはその先を追わない
 const REDIRECTS = /^--(?:git-dir|work-tree|namespace)\b/;
-const COMMIT_OPTS_WITH_VALUE = new Set(['-m', '-F', '-C', '-c', '-t', '--author', '--date', '--fixup', '--squash', '--file', '--message', '--template']);
+const COMMIT_OPTS_WITH_VALUE = new Set([
+  '-m', '-F', '-C', '-c', '-t', '--author', '--date', '--fixup', '--squash', '--file', '--message', '--template',
+  '--trailer', '--cleanup', '--reuse-message', '--reedit-message', '--pathspec-from-file',
+]);
 const PREFIX_WORDS = new Set(['env', 'command', 'sudo', 'time', 'nice', 'nohup', 'exec']);
 const SHELLS = new Set(['sh', 'bash', 'zsh']);
 

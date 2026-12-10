@@ -262,3 +262,11 @@ test('many changed files are read with a fixed number of git runs', () => {
   assert.match(decide(bash(`git -C ${r.dir} commit -m x`)), /f1499\.ts/);
   assert.ok(Date.now() - started < 5000, `${Date.now() - started} ms`);
 });
+
+test('options that take a value are not read as a pathspec', () => {
+  const r = repo();
+  r.write('a.ts', '// eslint-disable-next-line\n');
+  const run = (opts) => decide(bash(['git', '-C', r.dir, 'com' + 'mit', ...opts, '-m', 'x'].join(' ')));
+  assert.strictEqual(run([]), null);
+  for (const opts of [['--trailer', '"T: x"'], ['--cleanup', 'strip'], ['--reuse-message', 'HEAD']]) assert.strictEqual(run(opts), null, opts.join(' '));
+});
