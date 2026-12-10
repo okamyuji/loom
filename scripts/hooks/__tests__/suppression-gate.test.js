@@ -270,3 +270,11 @@ test('options that take a value are not read as a pathspec', () => {
   assert.strictEqual(run([]), null);
   for (const opts of [['--trailer', '"T: x"'], ['--cleanup', 'strip'], ['--reuse-message', 'HEAD']]) assert.strictEqual(run(opts), null, opts.join(' '));
 });
+
+test('--pathspec-from-file reads the work tree', () => {
+  const r = repo();
+  r.write('a.ts', '// eslint-disable-next-line\n');
+  r.write('list.txt', 'a.ts\n');
+  const run = (opts) => decide(bash(['git', '-C', r.dir, 'com' + 'mit', ...opts, '-m', 'x'].join(' ')));
+  for (const opts of [['--pathspec-from-file=list.txt'], ['--pathspec-from-file', 'list.txt']]) assert.match(run(opts), /a\.ts: /, opts.join(' '));
+});

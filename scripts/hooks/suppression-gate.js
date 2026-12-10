@@ -129,11 +129,13 @@ function shellCommit(words) {
   return SHELLS.has(path.basename(words[0] ?? '')) && at > 0 && /\bgit\b[\s\S]*\bcommit\b/.test(words[at + 1] ?? '');
 }
 
-// -a、-i、パスの指定があると、index にまだ無い追跡中のファイルの変更も commit に入る
+// -a、-i、パスの指定（ファイルに書いた指定を含む）があると、index にまだ無い追跡中のファイルの変更も commit に入る
+const WORK_TREE_OPTS = /^(?:--all|--include|--|--pathspec-from-file(?:=.*)?)$/;
+
 function readsWorkTree(args) {
   for (let i = 0; i < args.length; i += 1) {
     const a = args[i];
-    if (a === '--all' || a === '--include' || a === '--') return true;
+    if (WORK_TREE_OPTS.test(a)) return true;
     if (/^-[a-zA-Z]+$/.test(a) && /[ai]/.test(a.replace(/[mFCct].*$/, ''))) return true;
     if (!a.startsWith('-')) return true;
     if (COMMIT_OPTS_WITH_VALUE.has(a) || /^-[a-zA-Z]*[mFCct]$/.test(a)) i += 1;
