@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // 警告やエラーを抑制するコメントとアノテーションを、コードに新しく書くことを止める（user directive, 2026-12-10, 全プロジェクト）。
-// Edit/Write/MultiEdit は書き込む文字列を、git commit はその commit に入る追加行を見る。Bash の sed や heredoc で書いた分は commit で止まる。
-// 既にある抑制を消す編集は通す（新しい文字列の印の数が、置き換える前より増えたときだけ止める）。
+// Edit/Write/MultiEdit は書いた後のファイルを、git commit はその commit に入る変更を見る。Bash の sed や heredoc で書いた分は commit で止まる。
+// 既にある抑制を消したり動かしたりする変更は通す（ファイルごとに、どれかの種類の印の出現数が増えたときだけ止める）。
 const { spawnSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
@@ -22,7 +22,7 @@ const MARKERS = [
   /#\s*pragma:\s*no\s*cover\b/,
   /#\s*nosec\b/,
   /\bpylint:\s*disable\b/,
-  /\bnolint(?::|\b)/i,
+  /\bnolint(?:nextline|begin|end)?(?::|\b)/i,
   /#!?\[(?:allow|expect)\(/,
   /#pragma\s+warning\s+disable\b/,
   /@SuppressWarnings\b/,
@@ -34,6 +34,7 @@ const MARKERS = [
   /\bphpcs:(?:ignore|disable)\b/,
   /\bshellcheck\s+disable=/,
 ];
+const GLOBAL_MARKERS = MARKERS.map((re) => new RegExp(re.source, `${re.flags}g`));
 
 const CODE_EXT = new Set([
   '.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs', '.py', '.go', '.rs', '.rb', '.java', '.kt', '.kts',
@@ -46,32 +47,52 @@ const SELF = new Set([__filename, path.join(__dirname, '__tests__', 'suppression
 const isCode = (file, base = '') => CODE_EXT.has(path.extname(file).toLowerCase()) && !SELF.has(path.resolve(base, file));
 const hasMarker = (line) => MARKERS.some((re) => re.test(line));
 
-function countMarkers(text) {
-  return String(text ?? '').split('\n').filter(hasMarker).length;
+// 1 行に 2 つ目の印を足す変更も、別の種類の印への入れ替えも見逃さないよう、種類ごとに出現を数える
+const kindCounts = (text) => GLOBAL_MARKERS.map((re) => (String(text ?? '').match(re) ?? []).length);
+const countMarkers = (text) => kindCounts(text).reduce((a, b) => a + b, 0);
+
+function addsMarker(before, after) {
+  const was = kindCounts(before);
+  return kindCounts(after).some((n, i) => n > was[i]);
 }
 
-function editsOf(toolName, input) {
-  if (toolName === 'Write') return [{ before: '', after: input.content }];
-  if (toolName === 'Edit') return [{ before: input.old_string, after: input.new_string }];
-  return (input.edits ?? []).map((e) => ({ before: e.old_string, after: e.new_string }));
-}
-
-function readOrEmpty(file) {
+function readOrNull(file) {
   try {
     return fs.readFileSync(file, 'utf8');
   } catch {
-    return '';
+    return null;
   }
 }
 
-// Write は既存のファイルを丸ごと置き換えるので、元のファイルの印の数と比べる
+function editsOf(toolName, input) {
+  if (toolName === 'Edit') return [{ before: input.old_string ?? '', after: input.new_string ?? '', all: input.replace_all === true }];
+  return (input.edits ?? []).map((e) => ({ before: e.old_string ?? '', after: e.new_string ?? '', all: e.replace_all === true }));
+}
+
+// Edit は語の一部も置き換えるので、書いた後のファイルを作って比べる。置き換え元が見つからなければ null
+function applyEdits(text, edits) {
+  let out = text;
+  for (const e of edits) {
+    if (e.before === '' || !out.includes(e.before)) return null;
+    out = e.all ? out.split(e.before).join(e.after) : out.replace(e.before, () => e.after);
+  }
+  return out;
+}
+
+// 書いた後のファイルを作れないとき（新しいファイル、置き換え元が無い）は、置き換える文字列どうしで比べる
+function textsOf(toolName, input, current) {
+  if (toolName === 'Write') return { before: current ?? '', after: input.content };
+  const edits = editsOf(toolName, input);
+  const result = current === null ? null : applyEdits(current, edits);
+  if (result !== null) return { before: current, after: result };
+  return { before: edits.map((e) => e.before).join('\n'), after: edits.map((e) => e.after).join('\n') };
+}
+
 function checkFileEdit(toolName, input) {
   const file = input.file_path ?? '';
   if (!isCode(file)) return null;
-  const edits = editsOf(toolName, input);
-  const before = toolName === 'Write' ? countMarkers(readOrEmpty(file)) : edits.reduce((n, e) => n + countMarkers(e.before), 0);
-  const after = edits.reduce((n, e) => n + countMarkers(e.after), 0);
-  return after > before ? file : null;
+  const { before, after } = textsOf(toolName, input, readOrNull(file));
+  return addsMarker(before, after) ? file : null;
 }
 
 // 引用符の中の空白を区切りとみなさず、引用符は外す程度の分割。シェルの完全な解析はしない
@@ -117,37 +138,43 @@ function gitCall(all) {
   return { dir, sub: words[i], args: words.slice(i + 1), unsafe: prefixed || redirected };
 }
 
-// sh -c '... git commit ...' は中身を読まないので、読めない形として扱う
 // 前置きの後ろで git の語に commit の語が続く（env -u X のように前置きの値を飛ばせない形）
 function prefixedCommit(words) {
   const at = words.findIndex((w) => path.basename(w) === 'git');
   return dropPrefix(words).prefixed && at >= 0 && words.slice(at + 1).includes('commit');
 }
 
+// sh -c '... git commit ...' は中身を読まないので、読めない形として扱う
 function shellCommit(words) {
   const at = words.indexOf('-c');
   return SHELLS.has(path.basename(words[0] ?? '')) && at > 0 && /\bgit\b[\s\S]*\bcommit\b/.test(words[at + 1] ?? '');
 }
 
-// -a、-i、パスの指定（ファイルに書いた指定を含む）があると、index にまだ無い追跡中のファイルの変更も commit に入る
-const WORK_TREE_OPTS = ['--all', '--include', '--pathspec-from-file'];
+// -a、-i、-p とファイルに書いたパスの指定は、index にまだ無い追跡中のファイルの変更を、どれだけでも commit に入れうる
+const WORK_TREE_OPTS = ['--all', '--include', '--patch', '--pathspec-from-file'];
 
 // git は長いオプションの省略形（--pathspec-from など）も受け付けるので、前方一致で見る。
 // 曖昧な省略形は git が止めるので、ここで多めに当たっても commit は通らない
 function isWorkTreeOpt(a) {
   const name = a.split('=')[0];
-  return a === '--' || (name.length > 3 && name.startsWith('--') && WORK_TREE_OPTS.some((o) => o.startsWith(name)));
+  return name.length > 3 && name.startsWith('--') && WORK_TREE_OPTS.some((o) => o.startsWith(name));
 }
 
-function readsWorkTree(args) {
+const isWorkTreeShort = (a) => /^-[a-zA-Z]+$/.test(a) && /[aip]/.test(a.replace(/[mFCct].*$/, ''));
+const takesValue = (a) => COMMIT_OPTS_WITH_VALUE.has(a) || /^-[a-zA-Z]*[mFCct]$/.test(a);
+
+// commit の引数から、作業ツリー全体を読む指定と、パスの指定を取り出す
+function scanArgs(args) {
+  const paths = [];
+  let whole = false;
   for (let i = 0; i < args.length; i += 1) {
     const a = args[i];
-    if (isWorkTreeOpt(a)) return true;
-    if (/^-[a-zA-Z]+$/.test(a) && /[ai]/.test(a.replace(/[mFCct].*$/, ''))) return true;
-    if (!a.startsWith('-')) return true;
-    if (COMMIT_OPTS_WITH_VALUE.has(a) || /^-[a-zA-Z]*[mFCct]$/.test(a)) i += 1;
+    if (a === '--') return { whole, paths: [...paths, ...args.slice(i + 1)] };
+    if (isWorkTreeOpt(a) || isWorkTreeShort(a)) whole = true;
+    else if (!a.startsWith('-')) paths.push(a);
+    else if (takesValue(a)) i += 1;
   }
-  return false;
+  return { whole, paths };
 }
 
 // 同じコマンドの git add が新しく取り込む未追跡のファイルの pathspec。-u は未追跡を取り込まない
@@ -157,6 +184,7 @@ function addedPathspecs(adds) {
     .map((c) => ({ paths: c.args.filter((a) => !a.startsWith('-')), force: c.args.some((a) => a === '-f' || a === '--force') }));
 }
 
+// パスだけを指定した commit は、index に関係なくそのパスの作業ツリーの中身だけを入れる
 function commitOf(command) {
   const segments = String(command).split(/[;&|()\n]+/).map(wordsOf);
   const calls = segments.map(gitCall).filter(Boolean);
@@ -164,13 +192,19 @@ function commitOf(command) {
   if (commit?.unsafe || segments.some((w) => prefixedCommit(w) || shellCommit(dropPrefix(w).words))) return { unreadable: true };
   if (!commit) return null;
   const adds = calls.filter((c) => c.sub === 'add');
-  return { dir: commit.dir, tracked: adds.length > 0 || readsWorkTree(commit.args), untracked: addedPathspecs(adds) };
+  const { whole, paths } = scanArgs(commit.args);
+  const onlyPaths = adds.length === 0 && !whole ? paths : [];
+  return { dir: commit.dir, tracked: adds.length > 0 || whole || paths.length > 0, paths: onlyPaths, untracked: addedPathspecs(adds) };
 }
 
 const MAX_DIFF = 256 * 1024 * 1024;
+// hook の timeout（hooks.json の 30 秒）で打ち切られると、判定が無いまま commit が通る。その前に自分で止める
+const SCAN_BUDGET_MS = 25_000;
 
-function git(dir, args) {
-  const r = spawnSync('git', ['-C', dir, '-c', 'core.quotePath=false', ...args], { encoding: 'utf8', maxBuffer: MAX_DIFF });
+function git(dir, args, deadline, input) {
+  const timeout = deadline - Date.now();
+  if (timeout <= 0) return null;
+  const r = spawnSync('git', ['-C', dir, '-c', 'core.quotePath=false', ...args], { encoding: 'utf8', maxBuffer: MAX_DIFF, timeout, input });
   return r.error || r.status !== 0 ? null : r.stdout;
 }
 
@@ -187,47 +221,59 @@ function changedFiles(out) {
 }
 
 // 足した行と消した行は最初の hunk より後にだけある。hunk の無い diff（モードだけの変更など）には無い
-function markerLines(block, sign) {
+function changedLines(block, sign) {
   const at = block.indexOf('\n@@');
-  return at < 0 ? [] : block.slice(at + 1).split('\n').filter((l) => l.startsWith(sign) && hasMarker(l));
+  return at < 0 ? [] : block.slice(at + 1).split('\n').filter((l) => l.startsWith(sign));
+}
+
+function fileHits(to, block) {
+  const added = changedLines(block, '+');
+  const removed = changedLines(block, '-');
+  if (!addsMarker(removed.join('\n'), added.join('\n'))) return [];
+  return added.filter(hasMarker).map((l) => `${to}: ${l.slice(1).trim()}`);
 }
 
 // diff は 1 回だけ取り、ファイルの区切りで分ける。見出しのファイル名は空白や引用符で形が変わるので、
-// 名前は同じ条件の -z の一覧から同じ順で当てる。移しただけや字下げだけの行は、消した印と相殺する
-function trackedHits(top, range) {
-  const opts = ['-M', '--diff-filter=ACMR', ...range];
-  const names = git(top, ['diff', '--name-status', '-z', ...opts]);
-  const diff = git(top, ['diff', '--no-ext-diff', '--no-textconv', '-U0', '--no-color', ...opts]);
+// 名前は同じ条件の -z の一覧から同じ順で当てる。-diff の属性で binary 扱いのコードも --text で行として読む。
+// 移しただけや字下げだけの印は、消した印と相殺する
+function trackedHits(top, range, pathspecs, deadline) {
+  const opts = ['-M', '--diff-filter=ACMR', ...range, ...(pathspecs.length > 0 ? ['--', ...pathspecs] : [])];
+  const names = git(top, ['diff', '--name-status', '-z', ...opts], deadline);
+  const diff = git(top, ['diff', '--text', '--no-ext-diff', '--no-textconv', '-U0', '--no-color', ...opts], deadline);
   if (names === null || diff === null) return null;
   const files = changedFiles(names);
   const blocks = diff.split(/\n(?=diff --git )/).filter((block) => block.startsWith('diff --git '));
   if (blocks.length !== files.length) return null;
-  return files.flatMap(({ to }, i) => {
-    if (!isCode(to, top)) return [];
-    const added = markerLines(blocks[i], '+');
-    return added.length > markerLines(blocks[i], '-').length ? added.map((l) => `${to}: ${l.slice(1).trim()}`) : [];
-  });
+  return files.flatMap(({ to }, i) => (isCode(to, top) ? fileHits(to, blocks[i]) : []));
 }
 
-function untrackedHits(dir, pathspecs) {
+function untrackedHits(dir, pathspecs, deadline) {
   const hits = [];
   for (const { paths, force } of pathspecs) {
-    const list = git(dir, ['ls-files', '--others', ...(force ? [] : ['--exclude-standard']), '-z', '--', ...paths]);
+    const list = git(dir, ['ls-files', '--others', ...(force ? [] : ['--exclude-standard']), '-z', '--', ...paths], deadline);
     if (list === null) return null;
     for (const f of namesOf(list).filter((n) => isCode(n, dir))) {
-      for (const l of readOrEmpty(path.join(dir, f)).split('\n').filter(hasMarker)) hits.push(`${f}: ${l.trim()}`);
+      for (const l of (readOrNull(path.join(dir, f)) ?? '').split('\n').filter(hasMarker)) hits.push(`${f}: ${l.trim()}`);
     }
   }
   return hits;
 }
 
-// diff の一覧はルートからの相対なのでルートで読む。git add の pathspec はそのコマンドの cwd からの相対なので dir で読む
-function addedSuppressions(dir, commit) {
-  const top = git(dir, ['rev-parse', '--show-toplevel']);
-  if (top === null) return null;
-  const hasHead = git(dir, ['rev-parse', '--verify', '-q', 'HEAD']) !== null;
-  const tracked = trackedHits(top.trim(), commit.tracked && hasHead ? ['HEAD'] : ['--cached']);
-  const untracked = untrackedHits(dir, commit.untracked);
+// 作業ツリーを読む commit は HEAD と、HEAD の無い最初の commit は空の tree と比べる。そうでなければ index を読む
+function rangeOf(dir, commit, deadline) {
+  if (!commit.tracked) return ['--cached'];
+  if (git(dir, ['rev-parse', '--verify', '-q', 'HEAD'], deadline) !== null) return ['HEAD'];
+  const empty = git(dir, ['hash-object', '-t', 'tree', '--stdin'], deadline, '');
+  return empty === null ? null : [empty.trim()];
+}
+
+// diff の一覧はルートからの相対なのでルートで読む。git add と commit の pathspec はそのコマンドの cwd からの相対なので dir で解く
+function addedSuppressions(dir, commit, deadline) {
+  const top = git(dir, ['rev-parse', '--show-toplevel'], deadline);
+  const range = rangeOf(dir, commit, deadline);
+  if (top === null || range === null) return null;
+  const tracked = trackedHits(top.trim(), range, commit.paths.map((p) => path.resolve(dir, p)), deadline);
+  const untracked = untrackedHits(dir, commit.untracked, deadline);
   return tracked === null || untracked === null ? null : [...tracked, ...untracked];
 }
 
@@ -238,21 +284,21 @@ function decideFileEdit(tool, ti) {
   return file ? `${file} に警告やエラーを抑制する印（disable、ignore、Stryker disable など）を書こうとしています。` : null;
 }
 
-function decideCommit(ti, cwd) {
+function decideCommit(ti, cwd, budgetMs) {
   const commit = commitOf(ti.command ?? '');
   if (!commit) return null;
   if (commit.unreadable) return 'commit のコマンドを読めません。前置き、環境変数、--git-dir、bash -c を付けず、`git [-C <パス>] commit ...` の形で打ってください。';
   const dir = path.resolve(cwd ?? process.cwd(), commit.dir ?? '.');
-  const hits = addedSuppressions(dir, commit);
-  if (hits === null) return `${dir} の差分を読めません。git の状態を確かめてから commit し直してください。`;
+  const hits = addedSuppressions(dir, commit, Date.now() + budgetMs);
+  if (hits === null) return `${dir} の差分を読めません（git の失敗か、${budgetMs / 1000} 秒の時間切れ）。git の状態を確かめてから commit し直してください。`;
   return hits.length > 0 ? `commit に入る変更に抑制の印があります:\n${hits.slice(0, 10).join('\n')}` : null;
 }
 
-function decide(input) {
+function decide(input, { budgetMs = SCAN_BUDGET_MS } = {}) {
   const tool = input.tool_name ?? '';
   const ti = input.tool_input ?? {};
   if (FILE_TOOLS.has(tool)) return decideFileEdit(tool, ti);
-  return tool === 'Bash' ? decideCommit(ti, input.cwd) : null;
+  return tool === 'Bash' ? decideCommit(ti, input.cwd, budgetMs) : null;
 }
 
 module.exports = { decide, commitOf, countMarkers, isCode };

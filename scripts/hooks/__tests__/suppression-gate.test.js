@@ -121,15 +121,15 @@ test('blocks when the diff cannot be read', () => {
 });
 
 test('git global options and command prefixes before commit are skipped', () => {
-  const plain = { dir: undefined, tracked: false, untracked: [] };
+  const plain = { dir: undefined, tracked: false, paths: [], untracked: [] };
   assert.deepStrictEqual(commitOf('git -c k=v --no-pager commit -m x'), plain);
   assert.deepStrictEqual(commitOf('FOO=1 env -i git commit -m x'), { unreadable: true });
   assert.deepStrictEqual(commitOf('sudo git commit -m x'), { unreadable: true });
   assert.deepStrictEqual(commitOf('git --git-dir=/x/.git commit -m x'), { unreadable: true });
-  assert.deepStrictEqual(commitOf('/usr/bin/git -C "/a b" commit -a'), { dir: '/a b', tracked: true, untracked: [] });
-  assert.deepStrictEqual(commitOf('git -C ~/x commit -m x'), { dir: path.join(os.homedir(), 'x'), tracked: false, untracked: [] });
+  assert.deepStrictEqual(commitOf('/usr/bin/git -C "/a b" commit -a'), { dir: '/a b', tracked: true, paths: [], untracked: [] });
+  assert.deepStrictEqual(commitOf('git -C ~/x commit -m x'), { dir: path.join(os.homedir(), 'x'), tracked: false, paths: [], untracked: [] });
   assert.deepStrictEqual(commitOf('(git commit -m x)'), plain);
-  assert.deepStrictEqual(commitOf('git add a.ts && git add -u && git commit -m x'), { dir: undefined, tracked: true, untracked: [{ paths: ['a.ts'], force: false }] });
+  assert.deepStrictEqual(commitOf('git add a.ts && git add -u && git commit -m x'), { dir: undefined, tracked: true, paths: [], untracked: [{ paths: ['a.ts'], force: false }] });
   assert.strictEqual(commitOf('git log --grep commit'), null);
   assert.strictEqual(commitOf('echo git commit'), null);
 });
@@ -280,4 +280,83 @@ test('--pathspec-from-file reads the work tree', () => {
     assert.match(run(opts), /a\.ts: /, opts.join(' '));
   }
   assert.strictEqual(run(['--no-verify']), null);
+});
+
+const cm = (dir, ...opts) => bash(['git', '-C', dir, 'com' + 'mit', ...opts].join(' '));
+
+test('commit -p and --patch read the work tree', () => {
+  const r = repo();
+  r.write('a.ts', '// @ts-ignore\n');
+  for (const opts of [['-p'], ['--patch'], ['--patc'], ['-pm', 'x']]) assert.match(decide(cm(r.dir, ...opts, '-m', 'x')), /a\.ts: /, opts.join(' '));
+});
+
+test('a scan past its time budget blocks the commit', () => {
+  const r = repo();
+  assert.match(decide(cm(r.dir, '-m', 'x'), { budgetMs: 0 }), /読めません/);
+});
+
+test('NOLINTNEXTLINE and NOLINTBEGIN are caught in C++', () => {
+  for (const m of ['// NOLINTNEXTLINE(bugprone-x)', '// NOLINTBEGIN', '// NOLINT']) assert.ok(decide(edit('/r/a.cpp', '', m)), m);
+});
+
+test('a second marker on the same line counts', () => {
+  assert.ok(decide(edit('/r/a.ts', '/* eslint-disable no-alert */', '/* eslint-disable no-alert */ // @ts-ignore')));
+  const r = repo();
+  r.write('a.ts', '/* eslint-disable no-alert */\n');
+  r.git('add', '-A');
+  r.git('com' + 'mit', '-q', '-m', 'base');
+  r.write('a.ts', '/* eslint-disable no-alert */ // @ts-ignore\n');
+  r.git('add', '-A');
+  assert.match(decide(cm(r.dir, '-m', 'x')), /a\.ts: /);
+});
+
+test('an Edit of part of a word is judged on the whole file', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'supp-'));
+  const file = path.join(dir, 'a.ts');
+  fs.writeFileSync(file, '// eslint-enable\nx();\n');
+  assert.ok(decide(edit(file, 'enable', 'disable')));
+  assert.strictEqual(decide(edit(file, 'x();', 'y();')), null);
+  const all = { tool_name: 'Edit', tool_input: { file_path: file, old_string: 'x', new_string: '// @ts-ignore\nx', replace_all: true } };
+  assert.ok(decide(all));
+});
+
+test('a commit with a pathspec reads only those paths', () => {
+  const r = repo();
+  r.write('b.ts', 'ok();\n');
+  r.git('add', '-A');
+  r.git('com' + 'mit', '-q', '-m', 'base');
+  r.write('a.ts', '// @ts-ignore\n');
+  r.write('b.ts', 'more();\n');
+  assert.strictEqual(decide(cm(r.dir, '-m', 'x', 'b.ts')), null);
+  r.write('b.ts', '// eslint-disable\n');
+  assert.match(decide(cm(r.dir, '-m', 'x', '--', 'b.ts')), /b\.ts: /);
+});
+
+test('a code file marked -diff is still read as text', () => {
+  const r = repo();
+  r.write('.gitattributes', '*.ts -diff\n');
+  r.write('code.ts', '// @ts-ignore\n');
+  r.git('add', '-A');
+  assert.match(decide(cm(r.dir, '-m', 'x')), /code\.ts: /);
+});
+
+test('an initial commit -a reads the work tree against the empty tree', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'supp-init-'));
+  spawnSync('git', ['-C', dir, 'init', '-q']);
+  fs.writeFileSync(path.join(dir, 'a.ts'), 'ok();\n');
+  spawnSync('git', ['-C', dir, 'add', '-A']);
+  assert.strictEqual(decide(cm(dir, '-m', 'x')), null);
+  fs.writeFileSync(path.join(dir, 'a.ts'), '// @ts-ignore\n');
+  assert.match(decide(cm(dir, '-am', 'x')), /a\.ts: /);
+});
+
+test('swapping one kind of marker for another is a new suppression', () => {
+  assert.ok(decide(edit('/r/a.ts', '// eslint-disable-next-line', '// @ts-ignore')));
+  const r = repo();
+  r.write('a.ts', '// eslint-disable-next-line\nx();\n');
+  r.git('add', '-A');
+  r.git('com' + 'mit', '-q', '-m', 'base');
+  r.write('a.ts', '// @ts-ignore\nx();\n');
+  r.git('add', '-A');
+  assert.match(decide(cm(r.dir, '-m', 'x')), /a\.ts: \/\/ @ts-ignore/);
 });
