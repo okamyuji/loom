@@ -74,34 +74,56 @@ function checkFileEdit(toolName, input) {
   return after > before ? file : null;
 }
 
-// 引用符の中の空白を区切りとみなさない程度の分割。シェルの完全な解析はしない
+// 引用符の中の空白を区切りとみなさず、引用符は外す程度の分割。シェルの完全な解析はしない
 function wordsOf(segment) {
-  return [...segment.matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g)].map((m) => m[1] ?? m[2] ?? m[3]);
+  return (segment.match(/(?:[^\s"']|"[^"]*"|'[^']*')+/g) ?? []).map((w) => w.replace(/"([^"]*)"|'([^']*)'/g, '$1$2'));
 }
 
 const GIT_OPTS_WITH_VALUE = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace']);
+// 読むリポジトリや index を別の場所へ向ける指定。このフックはその先を追わない
+const REDIRECTS = /^--(?:git-dir|work-tree|namespace)\b/;
 const COMMIT_OPTS_WITH_VALUE = new Set(['-m', '-F', '-C', '-c', '-t', '--author', '--date', '--fixup', '--squash', '--file', '--message', '--template']);
 const PREFIX_WORDS = new Set(['env', 'command', 'sudo', 'time', 'nice', 'nohup', 'exec']);
+const SHELLS = new Set(['sh', 'bash', 'zsh']);
 
-// 先頭の NAME=value と env などの前置きを飛ばす
-function dropPrefix(words) {
+// rtk の hook が git を rtk git や rtk proxy git に書き換える。rtk は読む先を変えないので、前置きとは数えない
+const skipRtk = (words) => (words[0] === 'rtk' ? words.slice(words[1] === 'proxy' ? 2 : 1) : words);
+
+// 先頭の NAME=value と env などの前置きを飛ばし、飛ばしたかどうかも返す
+function dropPrefix(all) {
+  const words = skipRtk(all);
   const i = words.findIndex((w) => !/^\w+=/.test(w) && !PREFIX_WORDS.has(w) && !w.startsWith('-'));
-  return i < 0 ? [] : words.slice(i);
+  return { words: i < 0 ? [] : words.slice(i), prefixed: i > 0 };
 }
 
 const expandHome = (p) => (p !== undefined && p.startsWith('~/') ? path.join(os.homedir(), p.slice(2)) : p);
 
-// git のグローバルオプションを飛ばし、サブコマンドとその引数と -C の値を返す
+// git のグローバルオプションを飛ばし、サブコマンドとその引数と -C の値を返す。
+// 前置き（GIT_DIR= などの環境変数を含む）や --git-dir は読む先を変えうるので unsafe とする
 function gitCall(all) {
-  const words = dropPrefix(all);
+  const { words, prefixed } = dropPrefix(all);
   if (path.basename(words[0] ?? '') !== 'git') return null;
   let dir;
+  let redirected = false;
   let i = 1;
   while (i < words.length && words[i].startsWith('-')) {
     if (words[i] === '-C') dir = expandHome(words[i + 1]);
+    redirected ||= REDIRECTS.test(words[i]);
     i += GIT_OPTS_WITH_VALUE.has(words[i]) ? 2 : 1;
   }
-  return { dir, sub: words[i], args: words.slice(i + 1) };
+  return { dir, sub: words[i], args: words.slice(i + 1), unsafe: prefixed || redirected };
+}
+
+// sh -c '... git commit ...' は中身を読まないので、読めない形として扱う
+// 前置きの後ろで git の語に commit の語が続く（env -u X のように前置きの値を飛ばせない形）
+function prefixedCommit(words) {
+  const at = words.findIndex((w) => path.basename(w) === 'git');
+  return dropPrefix(words).prefixed && at >= 0 && words.slice(at + 1).includes('commit');
+}
+
+function shellCommit(words) {
+  const at = words.indexOf('-c');
+  return SHELLS.has(path.basename(words[0] ?? '')) && at > 0 && /\bgit\b[\s\S]*\bcommit\b/.test(words[at + 1] ?? '');
 }
 
 // -a、-i、パスの指定があると、index にまだ無い追跡中のファイルの変更も commit に入る
@@ -123,20 +145,12 @@ function addedPathspecs(adds) {
     .map((c) => ({ paths: c.args.filter((a) => !a.startsWith('-')), force: c.args.some((a) => a === '-f' || a === '--force') }));
 }
 
-// git と commit の語があるのに git の呼び出しとして読めない区切り（前置き、bash -c、引用符の崩れ）
-const SHELLS = new Set(['sh', 'bash', 'zsh']);
-function looksLikeCommit(segment) {
-  const first = wordsOf(segment)[0] ?? '';
-  const prefixed = /^\w+=/.test(first) || PREFIX_WORDS.has(first) || SHELLS.has(path.basename(first));
-  return prefixed && /(^|[\s'"/])git\b[\s\S]*\bcommit\b/.test(segment);
-}
-
 function commitOf(command) {
-  const segments = String(command).split(/[;&|()\n]+/);
-  const parsed = segments.map((s) => gitCall(wordsOf(s)));
-  const calls = parsed.filter(Boolean);
+  const segments = String(command).split(/[;&|()\n]+/).map(wordsOf);
+  const calls = segments.map(gitCall).filter(Boolean);
   const commit = calls.find((c) => c.sub === 'commit');
-  if (!commit) return segments.some((s, i) => parsed[i] === null && looksLikeCommit(s)) ? { unreadable: true } : null;
+  if (commit?.unsafe || segments.some((w) => prefixedCommit(w) || shellCommit(dropPrefix(w).words))) return { unreadable: true };
+  if (!commit) return null;
   const adds = calls.filter((c) => c.sub === 'add');
   return { dir: commit.dir, tracked: adds.length > 0 || readsWorkTree(commit.args), untracked: addedPathspecs(adds) };
 }
@@ -160,25 +174,27 @@ function changedFiles(out) {
   return files;
 }
 
-// 追加行は最初の hunk より後にだけある。hunk の無い diff（モードだけの変更など）には追加行が無い
-function addedLines(diff) {
-  const at = diff.indexOf('\n@@');
-  return at < 0 ? [] : diff.slice(at + 1).split('\n').filter((l) => l.startsWith('+'));
+// 足した行と消した行は最初の hunk より後にだけある。hunk の無い diff（モードだけの変更など）には無い
+function markerLines(block, sign) {
+  const at = block.indexOf('\n@@');
+  return at < 0 ? [] : block.slice(at + 1).split('\n').filter((l) => l.startsWith(sign) && hasMarker(l));
 }
 
-// diff の見出しのファイル名は空白や引用符で形が変わるので、名前は -z の一覧から取り、ファイルごとに追加行を読む。
-// 名前を変えたファイルは元のパスも渡し、移しただけの行を追加と数えない
+// diff は 1 回だけ取り、ファイルの区切りで分ける。見出しのファイル名は空白や引用符で形が変わるので、
+// 名前は同じ条件の -z の一覧から同じ順で当てる。移しただけや字下げだけの行は、消した印と相殺する
 function trackedHits(top, range) {
-  const out = git(top, ['diff', '-M', '--name-status', '-z', '--diff-filter=ACMR', ...range]);
-  if (out === null) return null;
-  const hits = [];
-  for (const { from, to } of changedFiles(out).filter((f) => isCode(f.to, top))) {
-    const paths = [from, to].filter(Boolean).map((f) => `:(literal)${f}`);
-    const diff = git(top, ['diff', '-M', '--no-ext-diff', '--no-textconv', '-U0', '--no-color', ...range, '--', ...paths]);
-    if (diff === null) return null;
-    for (const line of addedLines(diff)) if (hasMarker(line)) hits.push(`${to}: ${line.slice(1).trim()}`);
-  }
-  return hits;
+  const opts = ['-M', '--diff-filter=ACMR', ...range];
+  const names = git(top, ['diff', '--name-status', '-z', ...opts]);
+  const diff = git(top, ['diff', '--no-ext-diff', '--no-textconv', '-U0', '--no-color', ...opts]);
+  if (names === null || diff === null) return null;
+  const files = changedFiles(names);
+  const blocks = diff.split(/\n(?=diff --git )/).filter((block) => block.startsWith('diff --git '));
+  if (blocks.length !== files.length) return null;
+  return files.flatMap(({ to }, i) => {
+    if (!isCode(to, top)) return [];
+    const added = markerLines(blocks[i], '+');
+    return added.length > markerLines(blocks[i], '-').length ? added.map((l) => `${to}: ${l.slice(1).trim()}`) : [];
+  });
 }
 
 function untrackedHits(dir, pathspecs) {
@@ -213,8 +229,8 @@ function decideFileEdit(tool, ti) {
 function decideCommit(ti, cwd) {
   const commit = commitOf(ti.command ?? '');
   if (!commit) return null;
-  if (commit.unreadable) return 'commit のコマンドを読めません。前置きや bash -c を付けず、`git [-C <パス>] commit ...` の形で打ってください。';
-  const dir = commit.dir ?? cwd ?? process.cwd();
+  if (commit.unreadable) return 'commit のコマンドを読めません。前置き、環境変数、--git-dir、bash -c を付けず、`git [-C <パス>] commit ...` の形で打ってください。';
+  const dir = path.resolve(cwd ?? process.cwd(), commit.dir ?? '.');
   const hits = addedSuppressions(dir, commit);
   if (hits === null) return `${dir} の差分を読めません。git の状態を確かめてから commit し直してください。`;
   return hits.length > 0 ? `commit に入る変更に抑制の印があります:\n${hits.slice(0, 10).join('\n')}` : null;

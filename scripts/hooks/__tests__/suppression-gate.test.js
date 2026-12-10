@@ -123,8 +123,9 @@ test('blocks when the diff cannot be read', () => {
 test('git global options and command prefixes before commit are skipped', () => {
   const plain = { dir: undefined, tracked: false, untracked: [] };
   assert.deepStrictEqual(commitOf('git -c k=v --no-pager commit -m x'), plain);
-  assert.deepStrictEqual(commitOf('FOO=1 env -i git commit -m x'), plain);
-  assert.deepStrictEqual(commitOf('sudo git commit -m x'), plain);
+  assert.deepStrictEqual(commitOf('FOO=1 env -i git commit -m x'), { unreadable: true });
+  assert.deepStrictEqual(commitOf('sudo git commit -m x'), { unreadable: true });
+  assert.deepStrictEqual(commitOf('git --git-dir=/x/.git commit -m x'), { unreadable: true });
   assert.deepStrictEqual(commitOf('/usr/bin/git -C "/a b" commit -a'), { dir: '/a b', tracked: true, untracked: [] });
   assert.deepStrictEqual(commitOf('git -C ~/x commit -m x'), { dir: path.join(os.homedir(), 'x'), tracked: false, untracked: [] });
   assert.deepStrictEqual(commitOf('(git commit -m x)'), plain);
@@ -212,7 +213,7 @@ test('commands that only look like a commit are stopped as unreadable', () => {
   for (const c of ['FOO="a b" git commit -m x', 'env -u X git commit -m x', "bash -c 'git commit -m x'"]) {
     assert.match(decide({ ...bash(c), cwd: r.dir }), /読めません/, c);
   }
-  for (const c of ['git log --grep commit', 'grep -n "git commit" notes.txt', 'echo git commit']) assert.strictEqual(decide({ ...bash(c), cwd: r.dir }), null, c);
+  for (const c of ['git log --grep commit', 'grep -n "git commit" notes.txt', 'echo git commit', 'time grep -r "git commit" .', 'bash scripts/x.sh "git commit"']) assert.strictEqual(decide({ ...bash(c), cwd: r.dir }), null, c);
 });
 
 test('git add -f reads an ignored file it takes in', () => {
@@ -220,4 +221,44 @@ test('git add -f reads an ignored file it takes in', () => {
   r.write('.gitignore', 'ig.ts\n');
   r.write('ig.ts', '// eslint-disable\n');
   assert.match(decide(bash(`git -C ${r.dir} add -f ig.ts && git -C ${r.dir} commit -m x`)), /ig\.ts/);
+});
+
+test('a commit rewritten by rtk is still read', () => {
+  const r = repo();
+  r.write('a.ts', '// @ts-ignore\n');
+  r.git('add', '-A');
+  for (const c of [`rtk git -C ${r.dir} commit -m x`, `rtk proxy git -C ${r.dir} commit -m x`]) assert.match(decide(bash(c)), /a\.ts: /, c);
+});
+
+test('GIT_DIR in front of git commit is stopped as unreadable', () => {
+  const r = repo();
+  assert.match(decide({ ...bash(`GIT_DIR=${r.dir}/.git git commit -m x`), cwd: r.dir }), /読めません/);
+});
+
+test('a relative -C is resolved from the hook cwd', () => {
+  const r = repo();
+  fs.mkdirSync(path.join(r.dir, 'sub'));
+  r.write('sub/a.ts', '// @ts-ignore\n');
+  r.git('add', '-A');
+  assert.match(decide({ ...bash('git -C sub commit -m x'), cwd: r.dir }), /sub\/a\.ts/);
+});
+
+test('re-indenting an existing suppression is not blocked', () => {
+  const r = repo();
+  r.write('a.ts', 'ok();\n// eslint-disable-next-line no-x\nx();\n');
+  r.git('add', '-A');
+  r.git('commit', '-q', '-m', 'base');
+  r.write('a.ts', 'ok();\n    // eslint-disable-next-line no-x\nx();\n');
+  r.git('add', '-A');
+  assert.strictEqual(decide(bash(`git -C ${r.dir} commit -m x`)), null);
+});
+
+test('many changed files are read with a fixed number of git runs', () => {
+  const r = repo();
+  for (let i = 0; i < 1500; i += 1) r.write(`f${i}.ts`, `ok${i}();\n`);
+  r.write('f1499.ts', '// @ts-ignore\n');
+  r.git('add', '-A');
+  const started = Date.now();
+  assert.match(decide(bash(`git -C ${r.dir} commit -m x`)), /f1499\.ts/);
+  assert.ok(Date.now() - started < 5000, `${Date.now() - started} ms`);
 });
