@@ -352,6 +352,19 @@ test('a commit with a pathspec reads only those paths', () => {
   assert.match(decide(cm(r.dir, '-m', 'x', '--', 'b.ts')), /b\.ts: /);
 });
 
+test('a pathspec reaches git as written, magic forms and paths from a subdirectory included', () => {
+  const r = repo();
+  r.write('b.ts', 'ok();\n');
+  fs.mkdirSync(path.join(r.dir, 'sub'));
+  r.write('sub/c.ts', 'ok();\n');
+  r.git('add', '-A');
+  r.git('com' + 'mit', '-q', '-m', 'base');
+  r.write('b.ts', '// eslint-disable\n');
+  assert.match(decide(cm(r.dir, '-m', 'x', '--', "':(top)b.ts'")), /b\.ts: /);
+  assert.match(decide(cm(path.join(r.dir, 'sub'), '-m', 'x', '--', '../b.ts')), /b\.ts: /);
+  assert.strictEqual(decide(cm(path.join(r.dir, 'sub'), '-m', 'x', '--', 'c.ts')), null);
+});
+
 test('a code file marked -diff is still read as text', () => {
   const r = repo();
   r.write('.gitattributes', '*.ts -diff\n');

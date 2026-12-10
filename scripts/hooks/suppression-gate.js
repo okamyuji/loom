@@ -235,11 +235,12 @@ function fileHits(to, block) {
 
 // diff は 1 回だけ取り、ファイルの区切りで分ける。見出しのファイル名は空白や引用符で形が変わるので、
 // 名前は同じ条件の -z の一覧から同じ順で当てる。-diff の属性で binary 扱いのコードも --text で行として読む。
-// 移しただけや字下げだけの印は、消した印と相殺する
-function trackedHits(top, range, pathspecs, deadline) {
+// 移しただけや字下げだけの印は、消した印と相殺する。
+// pathspec は :(top) などの書き方を持つので、手を加えずコマンドの cwd で git に解かせる。出力のパスはどこで走らせてもルートからの相対
+function trackedHits(top, dir, range, pathspecs, deadline) {
   const opts = ['-M', '--diff-filter=ACMR', ...range, ...(pathspecs.length > 0 ? ['--', ...pathspecs] : [])];
-  const names = git(top, ['diff', '--name-status', '-z', ...opts], deadline);
-  const diff = git(top, ['diff', '--text', '--no-ext-diff', '--no-textconv', '-U0', '--no-color', ...opts], deadline);
+  const names = git(dir, ['diff', '--name-status', '-z', ...opts], deadline);
+  const diff = git(dir, ['diff', '--text', '--no-ext-diff', '--no-textconv', '-U0', '--no-color', ...opts], deadline);
   if (names === null || diff === null) return null;
   const files = changedFiles(names);
   const blocks = diff.split(/\n(?=diff --git )/).filter((block) => block.startsWith('diff --git '));
@@ -267,12 +268,12 @@ function rangeOf(dir, commit, deadline) {
   return empty === null ? null : [empty.trim()];
 }
 
-// diff の一覧はルートからの相対なのでルートで読む。git add と commit の pathspec はそのコマンドの cwd からの相対なので dir で解く
+// git add と commit の pathspec はそのコマンドの cwd からの相対なので dir で解く。コードかどうかはルートからのパスで決める
 function addedSuppressions(dir, commit, deadline) {
   const top = git(dir, ['rev-parse', '--show-toplevel'], deadline);
   const range = rangeOf(dir, commit, deadline);
   if (top === null || range === null) return null;
-  const tracked = trackedHits(top.trim(), range, commit.paths.map((p) => path.resolve(dir, p)), deadline);
+  const tracked = trackedHits(top.trim(), dir, range, commit.paths, deadline);
   const untracked = untrackedHits(dir, commit.untracked, deadline);
   return tracked === null || untracked === null ? null : [...tracked, ...untracked];
 }
