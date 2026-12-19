@@ -64,3 +64,17 @@ test('書き直しの最中（stop_hook_active）と壊れた入力では何も�
   const r = spawnSync(process.execPath, [SCRIPT], { input: 'not json', encoding: 'utf8' });
   assert.equal(r.stdout, '');
 });
+
+test('英字30字で止め、29字では止めない', () => {
+  const thirty = 'abcde '.repeat(6).trim();
+  assert.equal(runHook([user('x'), say(thirty)]).out.decision, 'block');
+  assert.equal(runHook([user('x'), say(thirty.slice(1))]).out, null);
+});
+
+test('英語のメッセージが複数あれば、最初のものを先頭80字で示し、その比率を出す', () => {
+  const first = 'First English report ' + 'x'.repeat(100);
+  const r = runHook([user('x'), say(first), toolResult(), say('Second English report that also has enough letters.'), toolResult(), say(JA_LONG.repeat(5))]);
+  const quoted = r.out.reason.match(/該当箇所「([^」]*)」/)[1];
+  assert.equal(quoted, first.slice(0, 80));
+  assert.match(r.out.reason, /日本語比率 0%/);
+});
