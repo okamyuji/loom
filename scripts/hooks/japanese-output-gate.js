@@ -1,10 +1,11 @@
 #!/usr/bin/env node
-// Stop hook: 直近ターンの応答本文が英語主体なら停止をブロックし、日本語での書き直しを求める。
+// Stop hook: 直近ターンの応答本文に英語主体のメッセージがあれば停止をブロックし、日本語での書き直しを求める。
 // settings.json の language: "Japanese" だけでは英語応答が続いたため、フックで強制する。
+// ターン全体の比率で判定すると、前後の日本語に途中の英語の報告が埋もれて通るため、メッセージごとに判定する。
 'use strict';
 const fs = require('fs');
 
-const MIN_LATIN_LETTERS = 80;
+const MIN_LATIN_LETTERS = 30;
 const MIN_JAPANESE_RATIO = 0.25;
 
 function isUserPrompt(entry) {
@@ -14,7 +15,7 @@ function isUserPrompt(entry) {
   return Array.isArray(c) && c.some((b) => b.type === 'text');
 }
 
-function lastTurnText(lines) {
+function lastTurnTexts(lines) {
   const texts = [];
   for (let i = lines.length - 1; i >= 0; i--) {
     let entry;
@@ -25,7 +26,11 @@ function lastTurnText(lines) {
       if (b.type === 'text' && b.text) texts.unshift(b.text);
     }
   }
-  return texts.join('\n');
+  return texts;
+}
+
+function lastTurnText(lines) {
+  return lastTurnTexts(lines).join('\n');
 }
 
 // コード、URL、識別子は英語で当然なので、判定から外す。
@@ -51,14 +56,16 @@ function main() {
   if (input.stop_hook_active || !input.transcript_path) return;
   let lines;
   try { lines = fs.readFileSync(input.transcript_path, 'utf8').trim().split('\n'); } catch { return; }
-  const r = judge(lastTurnText(lines));
-  if (!r.english) return;
+  const text = lastTurnTexts(lines).find((t) => judge(t).english);
+  if (text === undefined) return;
+  const r = judge(text);
   process.stdout.write(JSON.stringify({
     decision: 'block',
-    reason: `応答本文が英語主体です（日本語比率 ${(r.ratio * 100).toFixed(0)}%）。` +
-      'ユーザーへの報告を日本語で書き直してください。コード、コマンド、識別子は原文のままで構いません。',
+    reason: `応答本文に英語主体のメッセージがあります（日本語比率 ${(r.ratio * 100).toFixed(0)}%）。` +
+      `該当箇所「${text.trim().slice(0, 80)}」。` +
+      'このターンの報告を日本語で書き直してください。コード、コマンド、識別子は原文のままで構いません。',
   }));
 }
 
 if (require.main === module) main();
-module.exports = { judge, lastTurnText };
+module.exports = { judge, lastTurnText, lastTurnTexts };
