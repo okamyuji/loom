@@ -109,7 +109,7 @@ function gate(input) {
   try {
     reason = blockReason(input, m);
   } catch (e) {
-    reason = `[Hook] BLOCKED: push の前の点検の記録を読み書きできませんでした（${e.message}）。`;
+    reason = `[Hook] BLOCKED: push の前の点検ができませんでした（${e.message}）。`;
   }
   if (!reason) return 0;
   console.error(reason);

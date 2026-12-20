@@ -694,3 +694,15 @@ test('the record lists exactly the blocked commits and drops each one once marke
   runRaw('mark', reviewed(repo, 's1', 'security-reviewer', `対象: ${repo}\n${a}`), home);
   assert.deepEqual(state().pending, [b]);
 });
+
+test('a failure inside the check blocks and names the cause', () => {
+  const { repo, home } = setup();
+  commitFile(repo, 'src/a.js');
+  assert.equal(runRaw('gate', push(repo), home).status, 2);
+  const dir = path.join(home, '.claude', 'state', 'security-review');
+  for (const f of fs.readdirSync(dir)) fs.chmodSync(path.join(dir, f), 0o400);
+  commitFile(repo, 'src/b.js');
+  const r = runRaw('gate', push(repo), home);
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /push の前の点検ができませんでした（.*EACCES/);
+});
