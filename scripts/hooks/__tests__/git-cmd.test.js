@@ -226,6 +226,13 @@ test('pushRange は送り先のリモートが持つコミットだけを除き�
   assert.equal(pushRange(work, matchPush(`git push ${url} other`)), null);
 });
 
+test('pushRange は URL の user@ を外して送り先のリモートを照らす', () => {
+  const work = makeRepo();
+  const url = git(work, 'remote', 'get-url', 'origin').trim();
+  git(work, 'remote', 'set-url', 'origin', `file://u@localhost${url}`);
+  assert.deepEqual(pushRange(work, matchPush('git ' + 'push origin other')).range, ['refs/heads/other', '--not', '--remotes=origin']);
+});
+
 test('pushRange は git に問い合わせて、push で送るローカルの ref を返す', () => {
   const work = makeRepo();
   const cases = [
@@ -299,4 +306,26 @@ test('pushRange は承認の前にコマンドを走らせうる push を問い�
     assert.strictEqual(refsOf(work, cmd), null, cmd);
   }
   assert.strictEqual(fs.existsSync(marker), false);
+});
+
+test('noUser は URL の user@ だけを外す', () => {
+  const { noUser } = require('../lib/git-cmd');
+  for (const [given, want] of [
+    ['git@github.com:o/r.git', 'github.com:o/r.git'],
+    ['ssh://git@github.com/o/r.git', 'ssh://github.com/o/r.git'],
+    ['https://u:p@example.com/r', 'https://example.com/r'],
+    ['https://example.com/a@b', 'https://example.com/a@b'],
+    ['/srv/my remote.git', '/srv/my remote.git'],
+  ]) {
+    assert.equal(noUser(given), want, given);
+  }
+});
+
+test('pushRange は空白を含むパスのリモートも照らす', () => {
+  const work = makeRepo();
+  const url = git(work, 'remote', 'get-url', 'origin').trim();
+  const spaced = path.join(path.dirname(url), 'my remote.git');
+  fs.renameSync(url, spaced);
+  git(work, 'remote', 'set-url', 'origin', spaced);
+  assert.deepEqual(pushRange(work, matchPush('git ' + 'push origin other')).range, ['refs/heads/other', '--not', '--remotes=origin']);
 });

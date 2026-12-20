@@ -125,13 +125,20 @@ function refsOf(out) {
 
 // 送る ref と、送り先のリモートがまだ持たないコミットを選ぶ rev-list の引数。問い合わせられなければ null。
 // 全リモートを除くと、別のリモートから取り込んだコミットを送り先へ push するときに検査から外れる。
-// porcelain の先頭行「To <URL>」の URL を git remote -v の push の URL と照らして送り先を決め、当たらなければ全リモートを除く
+// porcelain の先頭行「To <URL>」の URL を git remote -v の push の URL と照らして送り先を決める。当たらなければ null。
+// git は To 行から user@ を外して出すので、両辺から外して比べる
+const noUser = (u) => u.replace(/^((?:[a-z][a-z0-9+.-]*:\/\/)?)[^@/]*@/i, '$1');
 function pushRange(root, m) {
   const out = dryRun(root, m);
   if (out === null) return null;
-  const url = out.split('\n', 1)[0].slice(3);
+  const url = noUser(out.split('\n', 1)[0].slice(3));
   const remotes = spawnSync('git', ['-C', root, 'remote', '-v'], { encoding: 'utf8' }).stdout;
-  const hit = remotes.split('\n').map((l) => l.split(/\s/)).find(([, u, kind]) => u === url && kind === '(push)');
+  const PUSH = ' (push)';
+  const hit = remotes
+    .split('\n')
+    .filter((l) => l.endsWith(PUSH))
+    .map((l) => l.slice(0, -PUSH.length).split('\t'))
+    .find(([, u]) => noUser(u) === url);
   // 送り先に当たるリモートが無ければ、送り先が持つコミットを決められない。全リモートで除くと、別のリモートにだけあるコミットが
   // 検査を通らずに送られるので、null を返して呼び出し側に止めさせる
   if (!hit) return null;
@@ -139,4 +146,4 @@ function pushRange(root, m) {
   return { refs, range: [...refs, '--not', `--remotes=${hit[0]}`] };
 }
 
-module.exports = { matchGit, matchPush, binWord, problemOf, pushRange };
+module.exports = { matchGit, matchPush, binWord, problemOf, pushRange, noUser };
