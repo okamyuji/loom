@@ -5,9 +5,9 @@
 // 点検を別コンテキストのサブエージェントに限るのは、実装した側の文脈で見ると自分の設計を前提に甘くなるため。
 // 記録は `git patch-id --verbatim`（空白も含めた差分のバイト列から決まる値）で持つ。rebase で土台だけ変わったコミットは
 // 同じ値のまま通り、中身が1バイトでも変われば値が変わって止まる。点検し直すのは、増えたか変わったコミットの差分だけで済む。
-// gate は止めたときに、点検が要るコミットの一覧を記録ファイルに書く。mark はその一覧のコミットだけを点検済みにする。
-// 依頼文からは sha を拾わない（文章の書き方で印の範囲が変わると、点検していないコミットに印が付く）。
-// 一覧が無いとき（止められる前に点検した場合）は、HEAD までの未 push のコミットと、追跡中のファイルのまだコミットしていない変更にする。
+// gate は止めたときに、点検が要るコミットの sha を一覧に足す。mark が印を付けるのは、一覧にあり、しかも依頼文に
+// その40字の sha がそのまま書かれているコミットだけ。gate が挙げていないコミットにも、点検役に見せていないコミットにも印は付かない。
+// 依頼文を正規表現で読まない（書き方の数だけ穴ができる）。一覧が無ければ何も記録しない。
 // 記録は git-common-dir ごとに持つので、同じリポジトリの worktree の間で共有される。
 // push 対象は送り先のリモートがまだ持たないコミットで判定する（lib/git-cmd.js の pushRange）。上流未設定の新規ブランチも同じ式で扱える。
 // 脱出口: コマンド末尾に `# security-ok`（ユーザーの明示指示がある場合のみ）。
@@ -56,7 +56,7 @@ function markerPath(root) {
 // { patches: { <patch-id>: true }, pending: [<sha>...] }。読めなければ空の記録として扱う
 function readState(root) {
   try {
-    return JSON.parse(fs.readFileSync(markerPath(root)));
+    return JSON.parse(fs.readFileSync(markerPath(root))) ?? {};
   } catch {
     return {};
   }
@@ -108,8 +108,8 @@ function gate(input) {
   let reason;
   try {
     reason = blockReason(input, m);
-  } catch {
-    reason = `[Hook] BLOCKED: push 対象のコミットを git から読めませんでした。push 範囲全体を ${AGENT} に点検させてください。`;
+  } catch (e) {
+    reason = `[Hook] BLOCKED: push の前の点検の記録を読み書きできませんでした（${e.message}）。`;
   }
   if (!reason) return 0;
   console.error(reason);
@@ -128,12 +128,13 @@ function blockReason(input, m) {
   const patches = state.patches ?? {};
   const pending = codeCommits(root, pushed.range).filter((c) => !patches[c.pid]);
   if (pending.length === 0) return null;
-  writeState(root, patches, pending.map((c) => c.sha));
+  // shortcut: 一覧は印を付けたときだけ減る。amend で消えたコミットの sha は残る（1件41バイト）。大きくなったら git に無い sha を消す
+  writeState(root, patches, [...new Set([...(state.pending ?? []), ...pending.map((c) => c.sha)])]);
   return (
     `[Hook] BLOCKED: git push の前に ${AGENT} の点検が未実行です（${root}）。` +
     `Agent ツールで subagent_type="${AGENT}" を起動し、次のコミットの差分だけを点検させてください（点検済みのコミットは差分の中身で照合して除いています）: ` +
     `\`git -C ${root} ${SHOW} ${pending.map((c) => c.sha).join(' ')}\`。` +
-    `依頼文の最初の行に \`対象: ${root}\` と書いてください。点検が終わると、ここに挙げたコミットだけに印が付きます。` +
+    `依頼文の最初の行に \`対象: ${root}\` と書いてください。上の \`git … show\` の行も依頼文にそのまま書いてください。印は、ここに挙げ、依頼文にも40字で書かれた sha のコミットだけに付きます。` +
     `CRITICAL/HIGH を直してから再実行します。` +
     `ユーザーの明示指示がある場合のみ、コマンド末尾に \`${BYPASS}\` を付けて回避できます。`
   );
@@ -156,29 +157,25 @@ function mark(input) {
   for (const line of text.split('\n')) {
     const m = TARGET_LINE.exec(line.trimEnd());
     if (!m) break;
-    const root = rootOf(m[1]);
-    if (root) record(root);
+    // 解決できない 対象 は記録ファイルを持たないので、record は何も記録せずに返る
+    record(rootOf(m[1]), text);
   }
   return 0;
 }
 
-// 対象の worktree で、gate が挙げたコミットの patch-id を記録し、一覧を消す。一覧が無ければ、どのリモートにも無いコミットと、
-// 追跡中のファイルのまだコミットしていない変更（そのまま1つのコミットにした場合）を点検したものとみなす。
-// 未追跡の新しいファイルは git diff HEAD に出ないので入らない。git add してから点検させる。リポジトリに無い sha は無視される
+// 対象の worktree で、一覧にあり依頼文にも書かれた sha のコミットの patch-id を記録し、その sha を一覧から外す。
+// まだコミットしていない変更には印を付けない（一覧に入らない）。リポジトリに無い sha は無視される
 // shortcut: 記録は消さずに増える（1コミット約60バイト）。大きくなったら古いものを消す
-function record(root) {
+function record(root, text) {
   const state = readState(root);
-  const shas = state.pending ?? [];
-  const diff = shas.length
-    ? gitBytes(root, [...LOG_P, '--no-walk', '--ignore-missing', ...shas])
-    : Buffer.concat([
-        gitBytes(root, [...LOG_P, 'HEAD', '--not', '--remotes']),
-        Buffer.from('\ncommit \n\n'),
-        gitBytes(root, ['diff', 'HEAD', '--no-textconv', '--no-ext-diff', '--no-color']),
-      ]);
+  const pending = state.pending;
+  if (!pending) return;
+  const shas = pending.filter((sha) => text.includes(sha));
+  if (!shas.length) return;
+  const diff = gitBytes(root, [...LOG_P, '--no-walk', '--ignore-missing', ...shas]);
   const patches = { ...state.patches };
   for (const pid of patchIds(root, diff).values()) patches[pid] = true;
-  writeState(root, patches, undefined);
+  writeState(root, patches, pending.filter((sha) => !shas.includes(sha)));
 }
 
 function rootOf(p) {

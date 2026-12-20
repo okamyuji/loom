@@ -134,11 +134,13 @@ function pushRange(root, m) {
   const url = noUser(out.split('\n', 1)[0].slice(3));
   const remotes = spawnSync('git', ['-C', root, 'remote', '-v'], { encoding: 'utf8' }).stdout;
   const PUSH = ' (push)';
-  const hit = remotes
+  const hits = remotes
     .split('\n')
     .filter((l) => l.endsWith(PUSH))
     .map((l) => l.slice(0, -PUSH.length).split('\t'))
-    .find(([, u]) => noUser(u) === url);
+    .filter(([, u]) => noUser(u) === url);
+  // user@ だけが違う URL は、ssh では別のリポジトリになりうる。どちらの送り先か決められないので null にする
+  const hit = new Set(hits.map(([, u]) => u)).size === 1 ? hits[0] : undefined;
   // 送り先に当たるリモートが無ければ、送り先が持つコミットを決められない。全リモートで除くと、別のリモートにだけあるコミットが
   // 検査を通らずに送られるので、null を返して呼び出し側に止めさせる
   if (!hit) return null;

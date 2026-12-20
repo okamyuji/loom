@@ -329,3 +329,11 @@ test('pushRange は空白を含むパスのリモートも照らす', () => {
   git(work, 'remote', 'set-url', 'origin', spaced);
   assert.deepEqual(pushRange(work, matchPush('git ' + 'push origin other')).range, ['refs/heads/other', '--not', '--remotes=origin']);
 });
+
+test('pushRange は user@ だけが違う複数のリモートに当たる URL では null を返す', () => {
+  const work = makeRepo();
+  const url = git(work, 'remote', 'get-url', 'origin').trim();
+  git(work, 'remote', 'set-url', 'origin', `file://alice@localhost${url}`);
+  git(work, 'remote', 'add', 'bob', `file://bob@localhost${url}`);
+  assert.equal(pushRange(work, matchPush('git ' + 'push bob other')), null);
+});
