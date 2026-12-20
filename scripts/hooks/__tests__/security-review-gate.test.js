@@ -508,6 +508,15 @@ test('a review without shas covers both the unpushed commits and the uncommitted
   assert.equal(run('gate', push(repo), home).status, 0);
 });
 
+test('a prompt with shas but no git show line marks nothing', () => {
+  const { repo, home } = setup();
+  commitFile(repo, 'src/a.js');
+  const a = git(repo, 'rev-parse', 'HEAD').trim();
+  commitFile(repo, 'src/b.js');
+  run('mark', reviewed(repo, 's1', 'security-reviewer', `対象: ${repo}\n次のコミットだけを点検してください: ${a}`), home);
+  assert.equal(run('gate', push(repo), home).status, 2);
+});
+
 test('every sha on one git show line is marked', () => {
   const { repo, home } = setup();
   commitFile(repo, 'src/a.js');

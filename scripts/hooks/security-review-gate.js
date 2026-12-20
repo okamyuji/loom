@@ -28,7 +28,7 @@ const AGENT = 'loom:security-reviewer';
 const MAX_STDIN = 1024 * 1024;
 const NON_CODE = /(\.(md|mdx|markdown|txt|rst|adoc|png|jpe?g|gif|svg|webp|ico|pdf)|(^|\/)(LICENSE|CHANGELOG|AUTHORS)[^/]*)$/i;
 
-// git の失敗は null で返す。push の判定ではその null で続く処理が例外を投げ、gate がそれを受けて止める（fail-closed）。
+// git の失敗は null で返す。push の判定では、コミットの一覧が読めなければ例外で、差分が読めなければ sha を鍵にして未点検として止める（fail-closed）。
 // maxBuffer の既定（1MiB）では大きな push の git log -p が切れて失敗する
 function gitOut(dir, args, encoding = 'utf8') {
   const r = spawnSync('git', ['-C', dir, ...args], { encoding, maxBuffer: Infinity });
@@ -139,6 +139,8 @@ function mark(input) {
   if (!AGENTS.has(input.agent_type)) return 0;
   const text = promptText(input.agent_transcript_path);
   const shas = [...text.matchAll(/\bshow((?: [0-9a-f]{40}\b)+)/g)].flatMap((m) => m[1].match(/[0-9a-f]{40}/g));
+  // sha を書いたのに show の行に無い依頼は、どのコミットを点検したか読めないので何も記録しない
+  if (!shas.length && /[0-9a-f]{40}/.test(text)) return 0;
   for (const line of text.split('\n')) {
     const m = TARGET_LINE.exec(line.trimEnd());
     if (!m) break;
