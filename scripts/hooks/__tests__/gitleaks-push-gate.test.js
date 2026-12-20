@@ -75,6 +75,25 @@ test('blocks git push when an unpushed commit contains a secret', { skip: NO_GIT
   assert.match(r.stderr, /config\.py/);
 });
 
+test('scans commits that only another remote has when pushing to origin', { skip: NO_GITLEAKS }, () => {
+  const work = makeRepo();
+  const base = path.dirname(work);
+  const upstream = path.join(base, 'upstream.git');
+  spawnSync('git', ['clone', '-q', '--bare', path.join(base, 'remote.git'), upstream]);
+  const other = path.join(base, 'other');
+  spawnSync('git', ['clone', '-q', upstream, other]);
+  git(other, 'config', 'user.email', 't@example.invalid');
+  git(other, 'config', 'user.name', 't');
+  commitFile(other, 'config.py', fakeSecretLine());
+  git(other, 'push', '-q', 'origin', 'main');
+  git(work, 'remote', 'add', 'upstream', upstream);
+  git(work, 'fetch', '-q', 'upstream');
+  git(work, 'merge', '-q', '--ff-only', 'upstream/main');
+  const r = run('git push origin main', work);
+  assert.strictEqual(r.status, 2);
+  assert.match(r.stderr, /config\.py/);
+});
+
 test('allows git push when unpushed commits are clean', { skip: NO_GITLEAKS }, () => {
   const work = makeRepo();
   commitFile(work, 'notes.md', 'nothing secret here\n');

@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { matchGit, matchPush, problemOf, pushedRefs } = require('../lib/git-cmd');
+const { matchGit, matchPush, problemOf, pushRange } = require('../lib/git-cmd');
 
 const blocked = (c, verbs = 'push') => {
   const m = matchGit(c, verbs);
@@ -216,9 +216,17 @@ function makeRepo() {
   return work;
 }
 
-const refsOf = (work, cmd) => pushedRefs(work, matchPush(cmd));
+const refsOf = (work, cmd) => pushRange(work, matchPush(cmd))?.refs ?? null;
 
-test('pushedRefs は git に問い合わせて、push で送るローカルの ref を返す', () => {
+test('pushRange は送り先のリモートが持つコミットだけを除き、登録の無い URL では全リモートを除く', () => {
+  const work = makeRepo();
+  const url = git(work, 'remote', 'get-url', 'origin').trim();
+  assert.deepEqual(pushRange(work, matchPush('git push origin other')).range, ['refs/heads/other', '--not', '--remotes=origin']);
+  git(work, 'remote', 'set-url', '--push', 'origin', `${url}/`);
+  assert.deepEqual(pushRange(work, matchPush(`git push ${url} other`)).range, ['refs/heads/other', '--not', '--remotes']);
+});
+
+test('pushRange は git に問い合わせて、push で送るローカルの ref を返す', () => {
   const work = makeRepo();
   const cases = [
     ['git push origin other', ['refs/heads/other']],
@@ -232,7 +240,7 @@ test('pushedRefs は git に問い合わせて、push で送るローカルの r
   for (const [cmd, refs] of cases) assert.deepEqual(refsOf(work, cmd).sort(), refs, cmd);
 });
 
-test('pushedRefs は設定による既定の送り先、tag という名のタグ、: の refspec を git の読み方で返す', () => {
+test('pushRange は設定による既定の送り先、tag という名のタグ、: の refspec を git の読み方で返す', () => {
   const work = makeRepo();
   git(work, 'tag', 'tag');
   assert.deepEqual(refsOf(work, 'git push origin tag tag'), ['refs/tags/tag']);
@@ -242,7 +250,7 @@ test('pushedRefs は設定による既定の送り先、tag という名のタ�
   assert.ok(refsOf(work, 'git push origin +:').includes('refs/heads/feat'));
 });
 
-test('pushedRefs は値を取らないよく使う旗だけを通す', () => {
+test('pushRange は値を取らないよく使う旗だけを通す', () => {
   const work = makeRepo();
   for (const flag of ['-u', '--set-upstream', '-f', '--force', '--force-with-lease', '--force-with-lease=feat',
     '--force-if-includes', '--no-verify', '--atomic', '--follow-tags', '-v', '--verbose']) {
@@ -253,7 +261,7 @@ test('pushedRefs は値を取らないよく使う旗だけを通す', () => {
   assert.deepEqual(refsOf(work, 'git push -d origin feat'), []);
 });
 
-test('pushedRefs はほかの旗を含む push を問い合わせずに null を返し、本物の push にしない', () => {
+test('pushRange はほかの旗を含む push を問い合わせずに null を返し、本物の push にしない', () => {
   const work = makeRepo();
   // GitHub と同じく push options を受け付ける remote にする（受け付けないと git がそこで失敗して試せない）
   git(path.join(work, '..', 'remote.git'), 'config', 'receive.advertisePushOptions', 'true');
@@ -271,12 +279,12 @@ test('pushedRefs はほかの旗を含む push を問い合わせずに null を
   assert.strictEqual(git(work, 'ls-remote', 'origin'), before);
 });
 
-test('pushedRefs は git に問い合わせられないとき null を返す', () => {
+test('pushRange は git に問い合わせられないとき null を返す', () => {
   const work = makeRepo();
   assert.strictEqual(refsOf(work, 'git push nowhere other'), null);
 });
 
-test('pushedRefs は承認の前にコマンドを走らせうる push を問い合わせずに null を返す', () => {
+test('pushRange は承認の前にコマンドを走らせうる push を問い合わせずに null を返す', () => {
   const work = makeRepo();
   const marker = path.join(work, '..', 'ran');
   // 印を残してから本物の receive-pack に渡す。問い合わせがこれを走らせれば印が残る。

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // git push の前に、まだどのリモートにも無いコミットを gitleaks で検査し、検出があれば exit 2 で止める。
 // GitGuardian は PR の全コミットを走査するため、後のコミットで値を消しても検出は残る。push 前に止めるしかない。
-// 検査範囲は push で送る ref から `--not --remotes` を除いた分（pushedRefs）。新規ブランチでも未 push 分だけを見る。
+// 検査範囲は push で送る ref のうち、送り先のリモートがまだ持たないコミット（lib/git-cmd.js の pushRange）。新規ブランチでも未 push 分だけを見る。
 // 脱出口: コマンド末尾に `# gitleaks-ok`（ユーザーの明示指示がある場合のみ）。
 
 'use strict';
@@ -10,7 +10,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
-const { matchPush, problemOf, pushedRefs } = require('./lib/git-cmd');
+const { matchPush, problemOf, pushRange } = require('./lib/git-cmd');
 const { readStdin } = require('./lib/stdin');
 
 const BYPASS = '# gitleaks-ok';
@@ -46,20 +46,20 @@ function repoRoot(dir) {
 
 // gitleaks は検出が無くても報告ファイルを書くので、どの終わり方でも消す。
 // 名前を予測できる場所に置くと、先に置かれたものや前回の残りを読み違えるので、毎回新しいディレクトリに置く。
-function scan(root, refs) {
+function scan(root, range) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gitleaks-push-gate-'));
   try {
-    return runGitleaks(root, path.join(dir, 'report.json'), refs);
+    return runGitleaks(root, path.join(dir, 'report.json'), range);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 }
 
-function runGitleaks(root, report, refs) {
+function runGitleaks(root, report, range) {
   const r = spawnSync(
     'gitleaks',
     // 行末の gitleaks:allow は書いた本人が検査を外せるので効かせない。リポジトリの .gitleaks.toml と .gitleaksignore は使う（利用者の決定）。
-    ['git', root, `--log-opts=${refs.join(' ')} --not --remotes`, '--redact', '--no-banner', '--exit-code', '1', '--ignore-gitleaks-allow',
+    ['git', root, `--log-opts=${range.join(' ')}`, '--redact', '--no-banner', '--exit-code', '1', '--ignore-gitleaks-allow',
       '--report-format', 'json', '--report-path', report],
     { encoding: 'utf8' }
   );
@@ -91,21 +91,21 @@ function gate(input) {
   const root = repoRoot(dir);
   if (!root) return unresolved(cmd);
 
-  const refs = pushedRefs(root, matchPush(cmd));
-  if (refs === null) {
+  const pushed = pushRange(root, matchPush(cmd));
+  if (pushed === null) {
     console.error(`[Hook] BLOCKED: push で送る ref を git に問い合わせられません（${root}）。remote と認証を確かめてください。-o、-q、--recurse-submodules のように検査用の問い合わせを本物の push に変えうる旗や出力を消す旗は、push に付けられません（使える旗は lib/git-cmd.js の PROBE_FLAGS）。`);
     return 2;
   }
-  if (refs.length === 0) return 0;
-  const reason = scanReason(root, refs);
+  if (pushed.refs.length === 0) return 0;
+  const reason = scanReason(root, pushed.range);
   if (!reason) return 0;
   console.error(reason);
   return 2;
 }
 
 // 検査できない、または秘密情報らしい値があるときの止める理由。問題が無ければ null。
-function scanReason(root, refs) {
-  const { findings, error } = scan(root, refs);
+function scanReason(root, range) {
+  const { findings, error } = scan(root, range);
   if (error) return `[Hook] BLOCKED: push 前の秘密情報検査ができません（${root}）。${error}`;
   if (findings.length === 0) return null;
 

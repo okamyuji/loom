@@ -429,6 +429,85 @@ test('reads the 対象 line from the first of several text blocks and exits 0', 
   assert.equal(run('gate', push(repo), home).status, 0);
 });
 
+test('a review that names commit shas records only those commits', () => {
+  const { repo, home } = setup();
+  commitFile(repo, 'src/a.js');
+  const a = git(repo, 'rev-parse', 'HEAD').trim();
+  commitFile(repo, 'src/b.js');
+  const b = git(repo, 'rev-parse', 'HEAD').trim();
+  fs.writeFileSync(path.join(repo, 'src/c.js'), 'c\n');
+  git(repo, 'add', '.');
+  run('mark', reviewed(repo, 's1', 'security-reviewer', `対象: ${repo}\n\`git show ${a}\` を点検してください。`), home);
+  const r = run('gate', push(repo), home);
+  assert.equal(r.status, 2);
+  assert.ok(r.stderr.includes(`show ${b}\``), r.stderr);
+  git(repo, 'commit', '-q', '-m', 'add c');
+  const c = git(repo, 'rev-parse', 'HEAD').trim();
+  assert.ok(run('gate', push(repo), home).stderr.includes(`show ${c} ${b}\``));
+});
+
+test('shas that the named repository does not have record nothing', () => {
+  const { repo, home } = setup();
+  commitFile(repo, 'src/a.js');
+  run('mark', reviewed(repo, 's1', 'security-reviewer', `対象: ${repo}\n${'0'.repeat(40)}`), home);
+  assert.equal(run('gate', push(repo), home).status, 2);
+});
+
+test('a whitespace-only change to a reviewed commit needs a new review', () => {
+  const { repo, home } = setup();
+  commitFile(repo, 'src/a.js', 'run("rm -rf /tmp/x")\n');
+  run('mark', reviewed(repo), home);
+  fs.writeFileSync(path.join(repo, 'src/a.js'), 'run("rm -rf / tmp/x")\n');
+  git(repo, 'commit', '-q', '-a', '--amend', '--no-edit');
+  assert.equal(run('gate', push(repo), home).status, 2);
+});
+
+test('a change between two non-UTF-8 bytes needs a new review', () => {
+  const { repo, home } = setup();
+  commitFile(repo, 'src/a.js', Buffer.from([0x61, 0xe9, 0x0a]));
+  run('mark', reviewed(repo), home);
+  fs.writeFileSync(path.join(repo, 'src/a.js'), Buffer.from([0x61, 0xe8, 0x0a]));
+  git(repo, 'commit', '-q', '-a', '--amend', '--no-edit');
+  assert.equal(run('gate', push(repo), home).status, 2);
+});
+
+test('a commit that only another remote has still needs review when pushed to origin', () => {
+  const { repo, home } = setup();
+  const base = path.dirname(repo);
+  const upstream = path.join(base, 'upstream.git');
+  spawnSync('git', ['clone', '-q', '--bare', path.join(base, 'remote.git'), upstream]);
+  const other = path.join(base, 'other');
+  spawnSync('git', ['clone', '-q', upstream, other]);
+  git(other, 'config', 'user.email', 't@example.com');
+  git(other, 'config', 'user.name', 't');
+  commitFile(other, 'src/up.js');
+  git(other, 'push', '-q', 'origin', 'main');
+  git(repo, 'remote', 'add', 'upstream', upstream);
+  git(repo, 'fetch', '-q', 'upstream');
+  git(repo, 'merge', '-q', '--ff-only', 'upstream/main');
+  assert.equal(run('gate', push(repo, 's1', 'git push origin main'), home).status, 2);
+  assert.equal(run('gate', push(repo, 's1', 'git push upstream main'), home).status, 0);
+});
+
+test('renaming code to a document name still needs review', () => {
+  const { repo, home } = setup();
+  commitFile(repo, 'src/auth.js');
+  git(repo, 'push', '-q', 'origin', 'main');
+  git(repo, 'mv', 'src/auth.js', 'src/auth.md');
+  git(repo, 'commit', '-q', '-m', 'rename');
+  assert.equal(run('gate', push(repo), home).status, 2);
+});
+
+test('a review without shas covers both the unpushed commits and the uncommitted change', () => {
+  const { repo, home } = setup();
+  commitFile(repo, 'src/a.js');
+  fs.writeFileSync(path.join(repo, 'src/b.js'), 'b\n');
+  git(repo, 'add', '.');
+  run('mark', reviewed(repo), home);
+  git(repo, 'commit', '-q', '-m', 'add b');
+  assert.equal(run('gate', push(repo), home).status, 0);
+});
+
 test('marks nothing when the transcript is unreadable', () => {
   const { repo, home } = setup();
   commitFile(repo, 'src/app.js');

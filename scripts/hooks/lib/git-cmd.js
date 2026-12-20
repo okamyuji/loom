@@ -96,7 +96,7 @@ function probeFlag(w) {
   return PROBE_FLAGS.has(w) || w.startsWith('--force-with-lease=');
 }
 
-function pushedRefs(root, m) {
+function dryRun(root, m) {
   // Stryker disable next-line Regex: ref の名前に引用符は入らないので、途中の引用符はどちらの形でも git に拒まれる
   const words = (m.args.match(/\S+/g) ?? []).map((w) => w.replace(/^(['"])(.*)\1$/, '$2'));
   // 一覧に無い旗は問い合わせない。hook は push の承認より先に走るので、--receive-pack や --exec のように
@@ -111,13 +111,29 @@ function pushedRefs(root, m) {
     // Stryker disable next-line ObjectLiteral,StringLiteral
     env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
   });
-  if (r.status !== 0) return null;
-  // porcelain の行は「旗<TAB>送り元:送り先<TAB>要約」。= は送る物が無い ref。削除は送り元が空で、送るコミットは無い。
-  return r.stdout
+  return r.status === 0 ? r.stdout : null;
+}
+
+// porcelain の行は「旗<TAB>送り元:送り先<TAB>要約」。= は送る物が無い ref。削除は送り元が空で、送るコミットは無い。
+function refsOf(out) {
+  return out
     .split('\n')
     .filter((line) => REF_LINE.test(line))
     .map((line) => line.split('\t')[1].split(':')[0])
     .filter(Boolean);
 }
 
-module.exports = { matchGit, matchPush, binWord, problemOf, pushedRefs };
+// 送る ref と、送り先のリモートがまだ持たないコミットを選ぶ rev-list の引数。問い合わせられなければ null。
+// 全リモートを除くと、別のリモートから取り込んだコミットを送り先へ push するときに検査から外れる。
+// porcelain の先頭行「To <URL>」の URL を git remote -v の push の URL と照らして送り先を決め、当たらなければ全リモートを除く
+function pushRange(root, m) {
+  const out = dryRun(root, m);
+  if (out === null) return null;
+  const url = out.split('\n', 1)[0].slice(3);
+  const remotes = spawnSync('git', ['-C', root, 'remote', '-v'], { encoding: 'utf8' }).stdout;
+  const hit = remotes.split('\n').map((l) => l.split(/\s/)).find(([, u, kind]) => u === url && kind === '(push)');
+  const refs = refsOf(out);
+  return { refs, range: [...refs, '--not', hit ? `--remotes=${hit[0]}` : '--remotes'] };
+}
+
+module.exports = { matchGit, matchPush, binWord, problemOf, pushRange };
