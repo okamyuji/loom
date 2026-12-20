@@ -132,8 +132,11 @@ function pushRange(root, m) {
   const url = out.split('\n', 1)[0].slice(3);
   const remotes = spawnSync('git', ['-C', root, 'remote', '-v'], { encoding: 'utf8' }).stdout;
   const hit = remotes.split('\n').map((l) => l.split(/\s/)).find(([, u, kind]) => u === url && kind === '(push)');
+  // 送り先に当たるリモートが無ければ、送り先が持つコミットを決められない。全リモートで除くと、別のリモートにだけあるコミットが
+  // 検査を通らずに送られるので、null を返して呼び出し側に止めさせる
+  if (!hit) return null;
   const refs = refsOf(out);
-  return { refs, range: [...refs, '--not', hit ? `--remotes=${hit[0]}` : '--remotes'] };
+  return { refs, range: [...refs, '--not', `--remotes=${hit[0]}`] };
 }
 
 module.exports = { matchGit, matchPush, binWord, problemOf, pushRange };

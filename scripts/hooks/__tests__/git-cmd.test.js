@@ -218,12 +218,12 @@ function makeRepo() {
 
 const refsOf = (work, cmd) => pushRange(work, matchPush(cmd))?.refs ?? null;
 
-test('pushRange は送り先のリモートが持つコミットだけを除き、登録の無い URL では全リモートを除く', () => {
+test('pushRange は送り先のリモートが持つコミットだけを除き、登録の無い URL では null を返す', () => {
   const work = makeRepo();
   const url = git(work, 'remote', 'get-url', 'origin').trim();
   assert.deepEqual(pushRange(work, matchPush('git push origin other')).range, ['refs/heads/other', '--not', '--remotes=origin']);
   git(work, 'remote', 'set-url', '--push', 'origin', `${url}/`);
-  assert.deepEqual(pushRange(work, matchPush(`git push ${url} other`)).range, ['refs/heads/other', '--not', '--remotes']);
+  assert.equal(pushRange(work, matchPush(`git push ${url} other`)), null);
 });
 
 test('pushRange は git に問い合わせて、push で送るローカルの ref を返す', () => {

@@ -92,7 +92,7 @@ test('blocks git push of unreviewed code changes and names security-reviewer', (
     `点検が未実行です（${root}）`,
     'subagent_type="loom:security-reviewer"',
     '次のコミットの差分だけを点検させてください',
-    `\`git -C ${root} show ${head}\``,
+    `\`git -C ${root} show --diff-merges=first-parent ${head}\``,
     `依頼文の最初の行に \`対象: ${root}\``,
     '上の `git … show` の行も依頼文にそのまま書いてください。印は、その行の sha のコミットだけに付きます。',
     'CRITICAL/HIGH を直してから再実行します。',
@@ -285,7 +285,7 @@ test('lists every commit that still needs review, newest first', () => {
   const a = git(repo, 'rev-parse', 'HEAD').trim();
   commitFile(repo, 'src/b.js');
   const b = git(repo, 'rev-parse', 'HEAD').trim();
-  assert.ok(run('gate', push(repo), home).stderr.includes(`show ${b} ${a}\``));
+  assert.ok(run('gate', push(repo), home).stderr.includes(`--diff-merges=first-parent ${b} ${a}\``));
 });
 
 test('a merge that brings code in is gated by its first-parent diff and passes once reviewed', () => {
@@ -440,10 +440,10 @@ test('a review that names commit shas records only those commits', () => {
   run('mark', reviewed(repo, 's1', 'security-reviewer', `対象: ${repo}\n\`git show ${a}\` を点検してください。`), home);
   const r = run('gate', push(repo), home);
   assert.equal(r.status, 2);
-  assert.ok(r.stderr.includes(`show ${b}\``), r.stderr);
+  assert.ok(r.stderr.includes(`--diff-merges=first-parent ${b}\``), r.stderr);
   git(repo, 'commit', '-q', '-m', 'add c');
   const c = git(repo, 'rev-parse', 'HEAD').trim();
-  assert.ok(run('gate', push(repo), home).stderr.includes(`show ${c} ${b}\``));
+  assert.ok(run('gate', push(repo), home).stderr.includes(`--diff-merges=first-parent ${c} ${b}\``));
 });
 
 test('shas that the named repository does not have record nothing', () => {
@@ -534,7 +534,7 @@ test('a sha mentioned outside a git show line is not marked', () => {
   commitFile(repo, 'src/b.js');
   const b = git(repo, 'rev-parse', 'HEAD').trim();
   run('mark', reviewed(repo, 's1', 'security-reviewer', `対象: ${repo}\n\`git -C ${repo} show ${a}\` だけを見てください。${b} は見なくてよいです。`), home);
-  assert.ok(run('gate', push(repo), home).stderr.includes(`show ${b}\``));
+  assert.ok(run('gate', push(repo), home).stderr.includes(`first-parent ${b}\``));
 });
 
 test('a 対象 repository without HEAD does not stop the later 対象 lines', () => {
@@ -589,4 +589,45 @@ test('allows a push of documents whose names are not ASCII', () => {
   const { repo, home } = setup();
   commitFile(repo, 'docs/日本語.md');
   assert.equal(run('gate', push(repo), home).status, 0);
+});
+
+test('a change that a diff textconv hides still needs a new review', () => {
+  const { repo, home } = setup();
+  fs.writeFileSync(path.join(repo, '.gitattributes'), '*.js diff=hide\n');
+  git(repo, 'config', 'diff.hide.textconv', 'sed /^hidden=/d');
+  commitFile(repo, 'src/a.js', 'hidden=reviewed\nrun()\n');
+  run('mark', reviewed(repo), home);
+  fs.writeFileSync(path.join(repo, 'src/a.js'), 'hidden=changed\nrun()\n');
+  git(repo, 'commit', '-q', '-a', '--amend', '--no-edit');
+  assert.equal(run('gate', push(repo), home).status, 2);
+});
+
+test('the git show line that the gate prints marks the commits when copied into the prompt', () => {
+  const { repo, home } = setup();
+  commitFile(repo, 'src/a.js');
+  const line = run('gate', push(repo), home).stderr.match(/`(git -C [^`]+ show [^`]+)`/)[1];
+  run('mark', reviewed(repo, 's1', 'security-reviewer', `対象: ${repo}\n\`${line}\``), home);
+  assert.equal(run('gate', push(repo), home).status, 0);
+});
+
+test('a prompt that names a short sha outside a git show line marks nothing', () => {
+  const { repo, home } = setup();
+  commitFile(repo, 'src/a.js');
+  const a = git(repo, 'rev-parse', '--short', 'HEAD').trim();
+  commitFile(repo, 'src/b.js');
+  run('mark', reviewed(repo, 's1', 'security-reviewer', `対象: ${repo}\n${a} だけを点検してください。`), home);
+  assert.equal(run('gate', push(repo), home).status, 2);
+});
+
+test('an upper-case sha marks its commit on a git show line and nothing elsewhere', () => {
+  const { repo, home } = setup();
+  commitFile(repo, 'src/a.js');
+  const a = git(repo, 'rev-parse', 'HEAD').trim().toUpperCase();
+  commitFile(repo, 'src/b.js');
+  run('mark', reviewed(repo, 's1', 'security-reviewer', `対象: ${repo}\n${a} だけを点検してください。`), home);
+  assert.equal(run('gate', push(repo), home).status, 2);
+  run('mark', reviewed(repo, 's1', 'security-reviewer', `対象: ${repo}\ngit show ${a}`), home);
+  const r = run('gate', push(repo), home);
+  assert.equal(r.status, 2);
+  assert.ok(!r.stderr.includes(a.toLowerCase()), r.stderr);
 });

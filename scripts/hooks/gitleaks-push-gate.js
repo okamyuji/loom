@@ -93,7 +93,7 @@ function gate(input) {
 
   const pushed = pushRange(root, matchPush(cmd));
   if (pushed === null) {
-    console.error(`[Hook] BLOCKED: push で送る ref を git に問い合わせられません（${root}）。remote と認証を確かめてください。-o、-q、--recurse-submodules のように検査用の問い合わせを本物の push に変えうる旗や出力を消す旗は、push に付けられません（使える旗は lib/git-cmd.js の PROBE_FLAGS）。`);
+    console.error(`[Hook] BLOCKED: push で送る ref を git に問い合わせられません（${root}）。remote と認証を確かめてください。送り先は git remote add で登録したリモートの名前で指定してください。-o、-q、--recurse-submodules のように検査用の問い合わせを本物の push に変えうる旗や出力を消す旗は、push に付けられません（使える旗は lib/git-cmd.js の PROBE_FLAGS）。`);
     return 2;
   }
   if (pushed.refs.length === 0) return 0;
