@@ -81,7 +81,7 @@ test('scans commits that only another remote has when pushing to origin', { skip
   const upstream = path.join(base, 'upstream.git');
   spawnSync('git', ['clone', '-q', '--bare', path.join(base, 'remote.git'), upstream]);
   const other = path.join(base, 'other');
-  spawnSync('git', ['clone', '-q', upstream, other]);
+  spawnSync('git', ['clone', '-q', '-b', 'main', upstream, other]);
   git(other, 'config', 'user.email', 't@example.invalid');
   git(other, 'config', 'user.name', 't');
   commitFile(other, 'config.py', fakeSecretLine());
