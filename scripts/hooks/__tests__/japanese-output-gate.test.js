@@ -78,3 +78,11 @@ test('英語のメッセージが複数あれば、最初のものを先頭80字
   assert.equal(quoted, first.slice(0, 80));
   assert.match(r.out.reason, /日本語比率 0%/);
 });
+
+test('先頭80字はコードポイントで数え、絵文字を途中で割らない', () => {
+  const text = 'English report that is long enough ' + 'x'.repeat(44) + '😀 trailing words here';
+  const r = runHook([user('x'), say(text)]);
+  const quoted = r.out.reason.match(/該当箇所「([^」]*)」/)[1];
+  assert.equal(quoted, Array.from(text).slice(0, 80).join(''));
+  assert.ok(quoted.endsWith('😀'));
+});

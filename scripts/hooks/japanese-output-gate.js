@@ -62,7 +62,7 @@ function main() {
   process.stdout.write(JSON.stringify({
     decision: 'block',
     reason: `応答本文に英語主体のメッセージがあります（日本語比率 ${(r.ratio * 100).toFixed(0)}%）。` +
-      `該当箇所「${text.trim().slice(0, 80)}」。` +
+      `該当箇所「${Array.from(text.trim()).slice(0, 80).join('')}」。` +
       'このターンの報告を日本語で書き直してください。コード、コマンド、識別子は原文のままで構いません。',
   }));
 }
