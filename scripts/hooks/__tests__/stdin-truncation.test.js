@@ -29,7 +29,7 @@ test('止める門は、標準入力が上限を超えて切れたとき、終�
 });
 
 test('記録だけの mode は、切れても止めない', () => {
-  for (const [script, args] of [['security-review-gate.js', ['mark']], ['security-review-gate.js', ['touch']], ['ponytail-review-gate.js', ['mark']], ['ponytail-review-gate.js', ['touch']]]) {
+  for (const [script, args] of [['security-review-gate.js', ['mark']], ['ponytail-review-gate.js', ['mark']], ['ponytail-review-gate.js', ['touch']]]) {
     assert.equal(run(script, args, oversized('x')).status, 0, `${script} ${args}`);
   }
 });

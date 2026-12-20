@@ -32,7 +32,6 @@ const EXPECTED = [
   { event: 'PostToolUse', matcher: 'Edit|Write|MultiEdit', runner: 'node', script: 'ja-style/check.js', args: 'post', timeout: 10 },
   { event: 'PostToolUse', matcher: 'Skill', runner: 'node', script: h('ponytail-review-gate.js'), args: 'mark', timeout: 10 },
   { event: 'PostToolUse', matcher: 'Edit|Write|MultiEdit', runner: 'node', script: h('ponytail-review-gate.js'), args: 'touch', timeout: 10 },
-  { event: 'PostToolUse', matcher: 'Edit|Write|MultiEdit', runner: 'node', script: h('security-review-gate.js'), args: 'touch', timeout: 10 },
   { event: 'PostToolUse', matcher: 'Edit|Write|MultiEdit', runner: 'node', script: h('cccc-gate.js'), timeout: 30 },
   { event: 'PostToolUse', matcher: 'Agent|Task', runner: 'node', script: h('agent-launch-notice.js'), timeout: 5 },
   { event: 'Stop', runner: 'sh', script: h('wip-exit-check.sh') },

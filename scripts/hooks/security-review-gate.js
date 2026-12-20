@@ -1,12 +1,14 @@
 #!/usr/bin/env node
-// security-reviewer サブエージェントの点検を git push の前提条件にする hook。3モードを1ファイルで持つ。
-//   gate  PreToolUse(Bash)                 : 未点検のコード変更を含む git push を exit 2 で止める
-//   mark  SubagentStop                     : security-reviewer の完了をリポジトリ単位で記録する（起動時点では記録しない）
-//   touch PostToolUse(Edit|Write|MultiEdit): リポジトリ内ファイルの編集で記録を消す（修正後は再点検）
+// security-reviewer サブエージェントの点検を git push の前提条件にする hook。2モードを1ファイルで持つ。
+//   gate PreToolUse(Bash) : 点検していないコード変更を含む git push を exit 2 で止め、点検が要るコミットだけを挙げる
+//   mark SubagentStop     : security-reviewer が点検したコミットを patch-id で記録する（起動時点では記録しない）
 // 点検を別コンテキストのサブエージェントに限るのは、実装した側の文脈で見ると自分の設計を前提に甘くなるため。
+// 記録は `git patch-id`（差分の中身から決まる値）で持つ。rebase で土台だけ変わったコミットは同じ値のまま通り、
+// 中身が1行でも変われば値が変わって止まる。点検し直すのは、増えたか変わったコミットの差分だけで済む。
+// 記録は git-common-dir ごとに持つので、同じリポジトリの worktree の間で共有される。
 // push 対象はどのリモートにも無いコミットで判定する。上流未設定の新規ブランチも同じ式で扱える。
 // 脱出口: コマンド末尾に `# security-ok`（ユーザーの明示指示がある場合のみ）。
-// 既知の限界: マーカーは「完了した」事実の記録で、指摘対応の検証ではない。Bash 経由の編集は touch を通らない。
+// 既知の限界: 記録は「点検した」事実で、指摘対応の検証ではない。
 
 'use strict';
 
@@ -25,8 +27,10 @@ const AGENT = 'loom:security-reviewer';
 const MAX_STDIN = 1024 * 1024;
 const NON_CODE = /(\.(md|mdx|markdown|txt|rst|adoc|png|jpe?g|gif|svg|webp|ico|pdf)|(^|\/)(LICENSE|CHANGELOG|AUTHORS)[^/]*)$/i;
 
+// git の失敗は null で返す。push の判定ではその null で続く処理が例外を投げ、gate がそれを受けて止める（fail-closed）。
+// maxBuffer の既定（1MiB）では大きな push の git log -p が切れて失敗する
 function gitOut(dir, args) {
-  const r = spawnSync('git', ['-C', dir, ...args], { encoding: 'utf8' });
+  const r = spawnSync('git', ['-C', dir, ...args], { encoding: 'utf8', maxBuffer: Infinity });
   return r.status === 0 ? r.stdout : null;
 }
 
@@ -35,26 +39,42 @@ function repoRoot(dir) {
   return out === null ? null : out.trim();
 }
 
+// worktree ごとの root ではなく git-common-dir で鍵を作る。同じリポジトリの worktree で記録を共有するため
 function markerPath(root) {
-  const h = crypto.createHash('sha1').update(root).digest('hex').slice(0, 16);
-  return path.join(STATE_DIR, `${h}.json`);
+  const key = gitOut(root, ['rev-parse', '--path-format=absolute', '--git-common-dir']) ?? root;
+  return path.join(STATE_DIR, `${crypto.createHash('sha1').update(key).digest('hex')}.json`);
 }
 
-function readMarker(root) {
+function readReviewed(root) {
   try {
-    return JSON.parse(fs.readFileSync(markerPath(root), 'utf8'));
+    return JSON.parse(fs.readFileSync(markerPath(root))).patches ?? {};
   } catch {
-    return null;
+    return {};
   }
 }
 
-// 判定不能（git 失敗）はコード変更ありとみなす（fail-closed）
-// quotePath を切らないと、git は ASCII 以外の名前を "\346..." の形で出し、拡張子で判定できない
-function pushesCode(root, refs) {
-  if (refs === null) return true;
-  const out = gitOut(root, ['-c', 'core.quotePath=false', 'log', '--name-only', '--format=', ...refs, '--not', '--remotes']);
-  if (out === null) return true;
-  return out.split('\n').some((f) => f.trim() && !NON_CODE.test(f.trim()));
+// コミットの sha から patch-id への Map。差分の無いコミットは入らない
+function patchIds(root, diffText) {
+  const out = spawnSync('git', ['-C', root, 'patch-id'], { input: diffText, encoding: 'utf8' }).stdout;
+  return new Map(out.split('\n').map((line) => line.split(' ').reverse()));
+}
+
+// マージは最初の親との差分で見る。既定の git log はマージの差分を出さず、マージだけで入れた変更を見落とすため
+const LOG_P = ['log', '-p', '--diff-merges=first-parent', '--no-color'];
+
+// push 対象のうちコード変更を含むコミットを [{ sha, pid }] で返す。
+// quotePath を切らないと、git は ASCII 以外の名前を "\346..." の形で出し、拡張子で判定できない。
+// patch-id の無いコミットは sha を鍵にして、点検済みの記録に当たらないようにする
+function codeCommits(root, refs) {
+  const range = [...refs, '--not', '--remotes'];
+  const names = gitOut(root, ['-c', 'core.quotePath=false', 'log', '--diff-merges=first-parent', '--name-only', '--format=%x00%H', ...range]);
+  const code = names
+    .split('\0')
+    .map((chunk) => chunk.split('\n'))
+    .filter(([, ...files]) => files.some((f) => f && !NON_CODE.test(f)))
+    .map(([sha]) => sha);
+  const ids = patchIds(root, gitOut(root, [...LOG_P, ...range]));
+  return code.map((sha) => ({ sha, pid: ids.get(sha) ?? sha }));
 }
 
 // -C に未展開の変数などが渡され解決できない場合は cwd 側へ倒す
@@ -68,7 +88,12 @@ function gate(input) {
   if (cmd.includes(BYPASS)) return 0;
   const m = matchPush(cmd);
   if (!m) return 0;
-  const reason = blockReason(input, m);
+  let reason;
+  try {
+    reason = blockReason(input, m);
+  } catch {
+    reason = `[Hook] BLOCKED: push 対象のコミットを git から読めませんでした。push 範囲全体を ${AGENT} に点検させてください。`;
+  }
   if (!reason) return 0;
   console.error(reason);
   return 2;
@@ -79,63 +104,64 @@ function blockReason(input, m) {
   const problem = problemOf(m);
   if (problem) return `[Hook] BLOCKED: ${problem}`;
   const root = pushRoot(input.cwd || process.cwd(), m[1] || m[2] || m[3]);
-  if (!root || !pushesCode(root, pushedRefs(root, m))) return null;
-
-  const marker = readMarker(root);
-  if (marker && marker.session_id === input.session_id) return null;
+  if (!root) return null;
+  const reviewed = readReviewed(root);
+  const pending = codeCommits(root, pushedRefs(root, m)).filter((c) => !reviewed[c.pid]);
+  if (pending.length === 0) return null;
   return (
     `[Hook] BLOCKED: git push の前に ${AGENT} の点検が未実行です（${root}）。` +
-    `Agent ツールで subagent_type="${AGENT}" を起動し、push 対象の変更を点検させてください。` +
-    `依頼文の最初の行に \`対象: ${root}\` と書いてください。点検済みの印は、この行のリポジトリだけに付きます。` +
-    `CRITICAL/HIGH を直してから再実行します。編集すると点検記録は無効化されます。` +
+    `Agent ツールで subagent_type="${AGENT}" を起動し、次のコミットの差分だけを点検させてください（点検済みのコミットは差分の中身で照合して除いています）: ` +
+    `\`git -C ${root} show ${pending.map((c) => c.sha).join(' ')}\`。` +
+    `依頼文の最初の行に \`対象: ${root}\` と書いてください。続く行にも \`対象: <worktree の絶対パス>\` を並べると、それぞれの HEAD までの未 push のコミットに印が付きます。` +
+    `CRITICAL/HIGH を直してから再実行します。` +
     `ユーザーの明示指示がある場合のみ、コマンド末尾に \`${BYPASS}\` を付けて回避できます。`
   );
 }
 
-// SubagentStop の入力にプロンプトは無い。transcript 先頭の user 行から、依頼文の最初の行だけを取る。
+// SubagentStop の入力にプロンプトは無い。transcript 先頭の user 行から依頼文の行を取る。読めなければ例外で何も記録しない。
 // 末尾の空白は先に削る（正規表現で読むと、空白の連なりの長さの2乗の時間がかかる）。
-function firstPromptLine(transcriptPath) {
-  try {
-    const first = JSON.parse(fs.readFileSync(transcriptPath, 'utf8').split('\n', 1)[0]);
-    const c = first.message?.content;
-    const text = Array.isArray(c) ? c.map((b) => b.text ?? '').join('\n') : String(c ?? '');
-    return text.split('\n', 1)[0].trimEnd();
-  } catch {
-    return '';
-  }
+function promptLines(transcriptPath) {
+  const first = JSON.parse(fs.readFileSync(transcriptPath, 'utf8').split('\n', 1)[0]);
+  const c = first.message.content;
+  const text = Array.isArray(c) ? c.map((b) => b.text).join('\n') : String(c);
+  return text.split('\n').map((l) => l.trimEnd());
 }
 
-// 依頼文の最初の行 `対象: <絶対パス>`。文章からパスを推し量ると、書き方ひとつで別のリポジトリや cwd に印が付き、点検していない push が通る。
+// 依頼文の先頭から続く `対象: <絶対パス>` の行。文章からパスを推し量ると、書き方ひとつで別のリポジトリや cwd に印が付き、点検していない push が通る。
 const TARGET_LINE = /^\s*対象[:：]\s*(\/.*)$/;
 
 function mark(input) {
   if (!AGENTS.has(input.agent_type)) return 0;
-  const m = TARGET_LINE.exec(firstPromptLine(input.agent_transcript_path));
-  const root = m ? rootOf(m[1]) : null;
-  if (!root) return 0;
-  fs.mkdirSync(STATE_DIR, { recursive: true });
-  fs.writeFileSync(markerPath(root), JSON.stringify({ root, session_id: input.session_id, ts: Date.now() }));
+  for (const line of promptLines(input.agent_transcript_path)) {
+    const m = TARGET_LINE.exec(line);
+    if (!m) break;
+    const root = rootOf(m[1]);
+    if (root) record(root);
+  }
   return 0;
+}
+
+// 対象の worktree で、どのリモートにも無いコミットと、まだコミットしていない変更（そのまま1つのコミットにした場合）の patch-id を記録する
+// shortcut: 記録は消さずに増える（1コミット約60バイト）。大きくなったら古いものを消す
+function record(root) {
+  const commits = gitOut(root, [...LOG_P, 'HEAD', '--not', '--remotes']);
+  const work = gitOut(root, ['diff', 'HEAD', '--no-color']);
+  const patches = { ...readReviewed(root) };
+  for (const pid of patchIds(root, `${commits}\ncommit \n\n${work}`).values()) patches[pid] = true;
+  fs.mkdirSync(STATE_DIR, { recursive: true });
+  fs.writeFileSync(markerPath(root), JSON.stringify({ root, patches }));
 }
 
 function rootOf(p) {
   return repoRoot(fs.existsSync(p) && !fs.statSync(p).isDirectory() ? path.dirname(p) : p);
 }
 
-function touch(input) {
-  const file = input.tool_input?.file_path || input.tool_response?.filePath;
-  if (!file) return 0;
-  const root = repoRoot(path.dirname(path.resolve(input.cwd || process.cwd(), file)));
-  if (root) fs.rmSync(markerPath(root), { force: true });
-  return 0;
-}
-
-const MODES = { gate, mark, touch };
+const MODES = { gate, mark };
 
 function main() {
   const mode = MODES[process.argv[2]];
   if (!mode) {
-    console.error('[Hook] security-review-gate: usage: gate|mark|touch');
+    console.error('[Hook] security-review-gate: usage: gate|mark');
     process.exit(0);
   }
   readStdin(MAX_STDIN, (raw, truncated) => {

@@ -86,7 +86,20 @@ test('blocks git push of unreviewed code changes and names security-reviewer', (
   const r = run('gate', push(repo), home);
   assert.equal(r.status, 2);
   assert.match(r.stderr, /security-reviewer/);
-  assert.ok(r.stderr.includes(`依頼文の最初の行に \`対象: ${fs.realpathSync(repo)}\``), r.stderr);
+  const root = fs.realpathSync(repo);
+  const head = git(repo, 'rev-parse', 'HEAD').trim();
+  for (const phrase of [
+    `点検が未実行です（${root}）`,
+    'subagent_type="loom:security-reviewer"',
+    '次のコミットの差分だけを点検させてください',
+    `\`git -C ${root} show ${head}\``,
+    `依頼文の最初の行に \`対象: ${root}\``,
+    '続く行にも',
+    'CRITICAL/HIGH を直してから再実行します。',
+    'コマンド末尾に `# security-ok`',
+  ]) {
+    assert.ok(r.stderr.includes(phrase), `${phrase}\n${r.stderr}`);
+  }
 });
 
 test('allows git push after security-reviewer ran in the same session', () => {
@@ -96,11 +109,11 @@ test('allows git push after security-reviewer ran in the same session', () => {
   assert.equal(run('gate', push(repo), home).status, 0);
 });
 
-test('still blocks when the review ran in a different session', () => {
+test('a review from another session still covers the same commits', () => {
   const { repo, home } = setup();
   commitFile(repo, 'src/app.js');
   run('mark', reviewed(repo, 'old'), home);
-  assert.equal(run('gate', push(repo, 'new'), home).status, 2);
+  assert.equal(run('gate', push(repo, 'new'), home).status, 0);
 });
 
 test('does not mark when a different subagent type ran', () => {
@@ -132,12 +145,63 @@ test('CLAUDE_PLUGIN_DATA があれば記録はその下に書き、HOME には�
   assert.equal(fs.existsSync(path.join(home, '.claude')), false);
 });
 
-test('an edit inside the repo invalidates the review', () => {
+test('a commit added after the review blocks and names only that commit', () => {
+  const { repo, home } = setup();
+  commitFile(repo, 'src/app.js');
+  const old = git(repo, 'rev-parse', '--short', 'HEAD').trim();
+  run('mark', reviewed(repo), home);
+  commitFile(repo, 'src/fix.js');
+  const added = git(repo, 'rev-parse', '--short', 'HEAD').trim();
+  const r = run('gate', push(repo), home);
+  assert.equal(r.status, 2);
+  assert.ok(r.stderr.includes(added), r.stderr);
+  assert.ok(!r.stderr.includes(old), r.stderr);
+  assert.match(r.stderr, /git -C .* show /);
+});
+
+test('a rebase that keeps each diff stays reviewed', () => {
   const { repo, home } = setup();
   commitFile(repo, 'src/app.js');
   run('mark', reviewed(repo), home);
-  run('touch', { session_id: 's1', cwd: repo, tool_input: { file_path: path.join(repo, 'src/app.js') } }, home);
-  assert.equal(run('gate', push(repo), home).status, 2);
+  const other = path.join(path.dirname(repo), 'other');
+  spawnSync('git', ['clone', '-q', git(repo, 'remote', 'get-url', 'origin').trim(), other]);
+  git(other, 'config', 'user.email', 't@example.com');
+  git(other, 'config', 'user.name', 't');
+  commitFile(other, 'src/base.js');
+  git(other, 'pu' + 'sh', '-q', 'origin', 'main');
+  git(repo, 'fetch', '-q', 'origin');
+  git(repo, 'rebase', '-q', 'origin/main');
+  assert.equal(run('gate', push(repo), home).status, 0);
+});
+
+test('a reviewed uncommitted change passes once it is committed as is', () => {
+  const { repo, home } = setup();
+  fs.mkdirSync(path.join(repo, 'src'));
+  fs.writeFileSync(path.join(repo, 'src/app.js'), 'x\n');
+  git(repo, 'add', '.');
+  run('mark', reviewed(repo), home);
+  git(repo, 'commit', '-q', '-m', 'add app');
+  assert.equal(run('gate', push(repo), home).status, 0);
+});
+
+test('a review in one worktree covers the same commits pushed from another', () => {
+  const { repo, home } = setup();
+  const wt = path.join(path.dirname(repo), 'wt');
+  git(repo, 'worktree', 'add', '-q', '-b', 'feat', wt);
+  commitFile(wt, 'src/app.js');
+  run('mark', reviewed(wt), home);
+  assert.equal(run('gate', push(repo, 's1', 'git pu' + 'sh origin feat'), home).status, 0);
+});
+
+test('several leading 対象 lines mark each named worktree', () => {
+  const { repo, home } = setup();
+  const wt = path.join(path.dirname(repo), 'wt');
+  git(repo, 'worktree', 'add', '-q', '-b', 'feat', wt);
+  commitFile(repo, 'src/main.js');
+  commitFile(wt, 'src/feat.js');
+  run('mark', reviewed(os.tmpdir(), 's1', 'security-reviewer', `対象: ${repo}\n対象: ${wt}\n点検してください。`), home);
+  assert.equal(run('gate', push(repo), home).status, 0);
+  assert.equal(run('gate', push(wt, 's1', 'git pu' + 'sh origin feat'), home).status, 0);
 });
 
 test('引用符の中の git push も止め、文字列を実行する形も止める', () => {
@@ -210,7 +274,45 @@ test('fails closed when git cannot list the pushed commits', () => {
   const { home } = setup();
   const empty = tmp('secgate-empty-');
   spawnSync('git', ['init', '-q', empty]);
-  assert.equal(run('gate', push(empty), home).status, 2);
+  const r = run('gate', push(empty), home);
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /git から読めませんでした。push 範囲全体を loom:security-reviewer に点検させてください。/);
+});
+
+test('lists every commit that still needs review, newest first', () => {
+  const { repo, home } = setup();
+  commitFile(repo, 'src/a.js');
+  const a = git(repo, 'rev-parse', 'HEAD').trim();
+  commitFile(repo, 'src/b.js');
+  const b = git(repo, 'rev-parse', 'HEAD').trim();
+  assert.ok(run('gate', push(repo), home).stderr.includes(`show ${b} ${a}\``));
+});
+
+test('a merge that brings code in is gated by its first-parent diff and passes once reviewed', () => {
+  const { repo, home } = setup();
+  git(repo, 'switch', '-q', '-c', 'side');
+  commitFile(repo, 'src/side.js');
+  git(repo, 'push', '-q', 'origin', 'side');
+  git(repo, 'switch', '-q', 'main');
+  commitFile(repo, 'docs/note.md');
+  git(repo, 'merge', '-q', '--no-ff', '--no-edit', 'side');
+  assert.equal(run('gate', push(repo), home).status, 2);
+  run('mark', reviewed(repo), home);
+  assert.equal(run('gate', push(repo), home).status, 0);
+});
+
+test('a 対象 line that names no repository does not stop the later 対象 lines', () => {
+  const { repo, home } = setup();
+  commitFile(repo, 'src/app.js');
+  run('mark', reviewed(os.tmpdir(), 's1', 'security-reviewer', `対象: /no/such/repo\n対象: ${repo}`), home);
+  assert.equal(run('gate', push(repo), home).status, 0);
+});
+
+test('a reviewed commit larger than 1 MiB of diff still passes', () => {
+  const { repo, home } = setup();
+  commitFile(repo, 'src/big.js', 'x'.repeat(80).concat('\n').repeat(20000));
+  run('mark', reviewed(repo), home);
+  assert.equal(run('gate', push(repo), home).status, 0);
 });
 
 test('gates a new branch without upstream by the commits not on any remote', () => {
@@ -316,6 +418,17 @@ test('reads the 対象 line when the transcript stores content as text blocks', 
   assert.equal(run('gate', push(repo), home).status, 0);
 });
 
+test('reads the 対象 line from the first of several text blocks and exits 0', () => {
+  const { repo, home } = setup();
+  commitFile(repo, 'src/app.js');
+  const dir = tmp('secgate-tr-');
+  const file = path.join(dir, 'agent.jsonl');
+  const content = [{ type: 'text', text: `対象: ${repo}` }, { type: 'text', text: '点検してください。' }];
+  fs.writeFileSync(file, `${JSON.stringify({ type: 'user', message: { role: 'user', content } })}\n`);
+  assert.equal(run('mark', { ...reviewed(os.tmpdir()), agent_transcript_path: file }, home).status, 0);
+  assert.equal(run('gate', push(repo), home).status, 0);
+});
+
 test('marks nothing when the transcript is unreadable', () => {
   const { repo, home } = setup();
   commitFile(repo, 'src/app.js');
@@ -334,12 +447,12 @@ test('exits 0 with a usage message on an unknown mode', () => {
   const { home } = setup();
   const r = run('bogus', '{}', home);
   assert.equal(r.status, 0);
-  assert.match(r.stderr, /usage: gate\|mark\|touch/);
+  assert.match(r.stderr, /usage: gate\|mark$/m);
 });
 
 test('exits 0 on malformed stdin in every mode', () => {
   const { home } = setup();
-  for (const mode of ['gate', 'mark', 'touch']) {
+  for (const mode of ['gate', 'mark']) {
     for (const stdin of ['', 'not json', 'null', '[]']) {
       assert.equal(run(mode, stdin, home).status, 0, `${mode} ${JSON.stringify(stdin)}`);
     }
