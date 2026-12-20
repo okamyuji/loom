@@ -4,7 +4,9 @@
 // 止める条件:
 //   - PR 番号がリテラルでない（ループや変数での自動 merge は確認を飛ばせてしまう）
 //   - CodeRabbit の check がまだ終わっていない
-//   - CodeRabbit が開いたレビュースレッドに未解決のものがある（直したら返信して resolve する）
+//   - CodeRabbit が開いたレビュースレッドに未解決のものがある（直したら返信し、CodeRabbit が確かめて resolve するのを待つ）
+// レビュースレッドを自分で resolve するコマンド（resolveReviewThread）も止める。脱出口でも通さない。
+// 指摘した側が直ったと確かめるまでスレッドを閉じない（user directive, 2026-12-21）。
 //   - レビュー本文だけにある指摘（nitpick / outside diff range）があり、その後に人の
 //     「CodeRabbit トリアージ」コメントがない
 // CodeRabbit が回数制限でレビューしなかった PR は通す。
@@ -98,7 +100,7 @@ function evaluate(pr) {
   );
   if (open.length > 0) {
     problems.push(
-      `CodeRabbit の未解決スレッドが ${open.length} 件あります。トリアージして、直したもの・見送ったものに返信し resolve してください:\n` +
+      `CodeRabbit の未解決スレッドが ${open.length} 件あります。トリアージして、直したもの・見送ったものに返信し、CodeRabbit が resolve するのを待ってください:\n` +
         open.map((t) => `    - ${t.path}:${t.line ?? '?'} ${firstLine(t.comments.nodes[0]?.body)}`).join('\n')
     );
   }
@@ -143,8 +145,15 @@ function fetchPr(args, cwd) {
   return { label, pr };
 }
 
+// mutation の呼び出しの形だけを当たりにする。語を書いただけの文書の編集は止めない
+const RESOLVE_RE = /\bresolveReviewThread\s*\(/i;
+
 function gate(input) {
   const cmd = String(input.tool_input?.command ?? '');
+  if (RESOLVE_RE.test(cmd)) {
+    console.error('[Hook] BLOCKED: レビュースレッドは自分で resolve しないでください。指摘に返信し、CodeRabbit が resolve するのを待ってください。');
+    return 2;
+  }
   if (!cmd || cmd.includes(BYPASS)) return 0;
   const merges = parseMergeArgs(cmd);
   if (merges.length === 0) return 0;

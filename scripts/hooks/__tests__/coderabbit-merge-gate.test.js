@@ -214,3 +214,14 @@ test('引用符の外の glob の文字は1文字ずつ止め、バックスラ�
   assert.ok(blocked('git push origin a\\b', 'push'), 'push backslash');
   assert.ok(blocked('git commit -m a\\b', 'commit'), 'commit backslash');
 });
+
+test('レビュースレッドを自分で resolve するコマンドは、脱出口があっても止める', () => {
+  const q = `gh api graphql -f query='mutation{resolveReviewThread(input:{threadId:"x"}){thread{isResolved}}}'`;
+  for (const c of [q, `${q} # coderabbit-ok`, q.replace('resolveReviewThread', 'ResolveReviewThread')]) {
+    const r = run(c);
+    assert.equal(r.status, 2, c);
+    assert.match(r.stderr, /CodeRabbit が resolve/);
+  }
+  assert.equal(run('gh api graphql -f query=\'{viewer{login}}\'').status, 0);
+  assert.equal(run("sed -i '' 's/x/blocks `resolveReviewThread`/' rules/common/review.md").status, 0);
+});
