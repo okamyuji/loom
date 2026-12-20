@@ -94,7 +94,7 @@ test('blocks git push of unreviewed code changes and names security-reviewer', (
     '次のコミットの差分だけを点検させてください',
     `\`git -C ${root} show ${head}\``,
     `依頼文の最初の行に \`対象: ${root}\``,
-    '続く行にも',
+    '上の `git … show` の行も依頼文にそのまま書いてください。印は、その行の sha のコミットだけに付きます。',
     'CRITICAL/HIGH を直してから再実行します。',
     'コマンド末尾に `# security-ok`',
   ]) {
@@ -164,7 +164,7 @@ test('a rebase that keeps each diff stays reviewed', () => {
   commitFile(repo, 'src/app.js');
   run('mark', reviewed(repo), home);
   const other = path.join(path.dirname(repo), 'other');
-  spawnSync('git', ['clone', '-q', git(repo, 'remote', 'get-url', 'origin').trim(), other]);
+  spawnSync('git', ['clone', '-q', '-b', 'main', git(repo, 'remote', 'get-url', 'origin').trim(), other]);
   git(other, 'config', 'user.email', 't@example.com');
   git(other, 'config', 'user.name', 't');
   commitFile(other, 'src/base.js');
@@ -449,7 +449,7 @@ test('a review that names commit shas records only those commits', () => {
 test('shas that the named repository does not have record nothing', () => {
   const { repo, home } = setup();
   commitFile(repo, 'src/a.js');
-  run('mark', reviewed(repo, 's1', 'security-reviewer', `対象: ${repo}\n${'0'.repeat(40)}`), home);
+  run('mark', reviewed(repo, 's1', 'security-reviewer', `対象: ${repo}\ngit show ${'0'.repeat(40)}`), home);
   assert.equal(run('gate', push(repo), home).status, 2);
 });
 
@@ -477,7 +477,7 @@ test('a commit that only another remote has still needs review when pushed to or
   const upstream = path.join(base, 'upstream.git');
   spawnSync('git', ['clone', '-q', '--bare', path.join(base, 'remote.git'), upstream]);
   const other = path.join(base, 'other');
-  spawnSync('git', ['clone', '-q', upstream, other]);
+  spawnSync('git', ['clone', '-q', '-b', 'main', upstream, other]);
   git(other, 'config', 'user.email', 't@example.com');
   git(other, 'config', 'user.name', 't');
   commitFile(other, 'src/up.js');
@@ -505,6 +505,36 @@ test('a review without shas covers both the unpushed commits and the uncommitted
   git(repo, 'add', '.');
   run('mark', reviewed(repo), home);
   git(repo, 'commit', '-q', '-m', 'add b');
+  assert.equal(run('gate', push(repo), home).status, 0);
+});
+
+test('every sha on one git show line is marked', () => {
+  const { repo, home } = setup();
+  commitFile(repo, 'src/a.js');
+  const a = git(repo, 'rev-parse', 'HEAD').trim();
+  commitFile(repo, 'src/b.js');
+  const b = git(repo, 'rev-parse', 'HEAD').trim();
+  run('mark', reviewed(repo, 's1', 'security-reviewer', `対象: ${repo}\n\`git -C ${repo} show ${b} ${a}\``), home);
+  assert.equal(run('gate', push(repo), home).status, 0);
+});
+
+test('a sha mentioned outside a git show line is not marked', () => {
+  const { repo, home } = setup();
+  commitFile(repo, 'src/a.js');
+  const a = git(repo, 'rev-parse', 'HEAD').trim();
+  commitFile(repo, 'src/b.js');
+  const b = git(repo, 'rev-parse', 'HEAD').trim();
+  run('mark', reviewed(repo, 's1', 'security-reviewer', `対象: ${repo}\n\`git -C ${repo} show ${a}\` だけを見てください。${b} は見なくてよいです。`), home);
+  assert.ok(run('gate', push(repo), home).stderr.includes(`show ${b}\``));
+});
+
+test('a 対象 repository without HEAD does not stop the later 対象 lines', () => {
+  const { repo, home } = setup();
+  commitFile(repo, 'src/app.js');
+  const empty = tmp('secgate-empty-');
+  spawnSync('git', ['init', '-q', empty]);
+  const r = run('mark', reviewed(os.tmpdir(), 's1', 'security-reviewer', `対象: ${empty}\n対象: ${repo}`), home);
+  assert.equal(r.status, 0, r.stderr);
   assert.equal(run('gate', push(repo), home).status, 0);
 });
 

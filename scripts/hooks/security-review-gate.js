@@ -5,7 +5,7 @@
 // 点検を別コンテキストのサブエージェントに限るのは、実装した側の文脈で見ると自分の設計を前提に甘くなるため。
 // 記録は `git patch-id --verbatim`（空白も含めた差分のバイト列から決まる値）で持つ。rebase で土台だけ変わったコミットは
 // 同じ値のまま通り、中身が1バイトでも変われば値が変わって止まる。点検し直すのは、増えたか変わったコミットの差分だけで済む。
-// 依頼文に40字の sha があれば、その sha のコミットだけを点検済みにする。無ければ HEAD までの未 push のコミットとまだコミットしていない変更にする。
+// 依頼文の `git … show <sha>...` の行に40字の sha があれば、その sha のコミットだけを点検済みにする。無ければ HEAD までの未 push のコミットとまだコミットしていない変更にする。
 // 記録は git-common-dir ごとに持つので、同じリポジトリの worktree の間で共有される。
 // push 対象は送り先のリモートがまだ持たないコミットで判定する（lib/git-cmd.js の pushRange）。上流未設定の新規ブランチも同じ式で扱える。
 // 脱出口: コマンド末尾に `# security-ok`（ユーザーの明示指示がある場合のみ）。
@@ -30,10 +30,14 @@ const NON_CODE = /(\.(md|mdx|markdown|txt|rst|adoc|png|jpe?g|gif|svg|webp|ico|pd
 
 // git の失敗は null で返す。push の判定ではその null で続く処理が例外を投げ、gate がそれを受けて止める（fail-closed）。
 // maxBuffer の既定（1MiB）では大きな push の git log -p が切れて失敗する
-// 差分は encoding を null にしてバイト列で読む。UTF-8 として読むと、UTF-8 でないバイトの違いが同じ置換文字に潰れる
 function gitOut(dir, args, encoding = 'utf8') {
   const r = spawnSync('git', ['-C', dir, ...args], { encoding, maxBuffer: Infinity });
   return r.status === 0 ? r.stdout : null;
+}
+
+// 差分をバイト列で読む。UTF-8 として読むと、UTF-8 でないバイトの違いが同じ置換文字に潰れる。失敗は空の差分にする
+function gitBytes(dir, args) {
+  return gitOut(dir, args, null) ?? Buffer.alloc(0);
 }
 
 function repoRoot(dir) {
@@ -75,7 +79,7 @@ function codeCommits(root, range) {
     .map((chunk) => chunk.split('\n'))
     .filter(([, ...files]) => files.some((f) => f && !NON_CODE.test(f)))
     .map(([sha]) => sha);
-  const ids = patchIds(root, gitOut(root, [...LOG_P, ...range], null));
+  const ids = patchIds(root, gitBytes(root, [...LOG_P, ...range]));
   return code.map((sha) => ({ sha, pid: ids.get(sha) ?? sha }));
 }
 
@@ -114,7 +118,7 @@ function blockReason(input, m) {
     `[Hook] BLOCKED: git push の前に ${AGENT} の点検が未実行です（${root}）。` +
     `Agent ツールで subagent_type="${AGENT}" を起動し、次のコミットの差分だけを点検させてください（点検済みのコミットは差分の中身で照合して除いています）: ` +
     `\`git -C ${root} show ${pending.map((c) => c.sha).join(' ')}\`。` +
-    `依頼文の最初の行に \`対象: ${root}\` と書いてください。続く行にも \`対象: <worktree の絶対パス>\` を並べると、それぞれの HEAD までの未 push のコミットに印が付きます。` +
+    `依頼文の最初の行に \`対象: ${root}\` と書いてください。上の \`git … show\` の行も依頼文にそのまま書いてください。印は、その行の sha のコミットだけに付きます。` +
     `CRITICAL/HIGH を直してから再実行します。` +
     `ユーザーの明示指示がある場合のみ、コマンド末尾に \`${BYPASS}\` を付けて回避できます。`
   );
@@ -134,7 +138,7 @@ const TARGET_LINE = /^\s*対象[:：]\s*(\/.*)$/;
 function mark(input) {
   if (!AGENTS.has(input.agent_type)) return 0;
   const text = promptText(input.agent_transcript_path);
-  const shas = text.match(/\b[0-9a-f]{40}\b/g) ?? [];
+  const shas = [...text.matchAll(/\bshow((?: [0-9a-f]{40}\b)+)/g)].flatMap((m) => m[1].match(/[0-9a-f]{40}/g));
   for (const line of text.split('\n')) {
     const m = TARGET_LINE.exec(line.trimEnd());
     if (!m) break;
@@ -149,11 +153,11 @@ function mark(input) {
 // shortcut: 記録は消さずに増える（1コミット約60バイト）。大きくなったら古いものを消す
 function record(root, shas) {
   const diff = shas.length
-    ? gitOut(root, [...LOG_P, '--no-walk', '--ignore-missing', ...shas], null)
+    ? gitBytes(root, [...LOG_P, '--no-walk', '--ignore-missing', ...shas])
     : Buffer.concat([
-        gitOut(root, [...LOG_P, 'HEAD', '--not', '--remotes'], null),
+        gitBytes(root, [...LOG_P, 'HEAD', '--not', '--remotes']),
         Buffer.from('\ncommit \n\n'),
-        gitOut(root, ['diff', 'HEAD', '--no-color'], null),
+        gitBytes(root, ['diff', 'HEAD', '--no-color']),
       ]);
   const patches = { ...readReviewed(root) };
   for (const pid of patchIds(root, diff).values()) patches[pid] = true;
