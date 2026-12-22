@@ -92,12 +92,14 @@ function blockReason(input, m) {
   );
 }
 
-// SubagentStop の入力にプロンプトは無い。transcript 先頭の user 行から、依頼文の最初の行だけを取る。
+// SubagentStop の入力にプロンプトは無い。transcript の最初の user 行から、依頼文の最初の行だけを取る。
+// user 行の前には attachment の行が並ぶことがある。2つ目以降の user 行は道具の結果などで、依頼文ではない。
 // 末尾の空白は先に削る（正規表現で読むと、空白の連なりの長さの2乗の時間がかかる）。
 function firstPromptLine(transcriptPath) {
   try {
-    const first = JSON.parse(fs.readFileSync(transcriptPath, 'utf8').split('\n', 1)[0]);
-    const c = first.message?.content;
+    const lines = fs.readFileSync(transcriptPath, 'utf8').split('\n');
+    const prompt = lines.find((l) => JSON.parse(l).type === 'user');
+    const c = JSON.parse(prompt).message?.content;
     const text = Array.isArray(c) ? c.map((b) => b.text ?? '').join('\n') : String(c ?? '');
     return text.split('\n', 1)[0].trimEnd();
   } catch {

@@ -54,11 +54,13 @@ function entropy(s) {
 }
 
 // 検出させたい値は実行時に作る。リポジトリにリテラルを残さないため
-// gitleaks の generic-api-key は entropy 3.5 未満を見逃し、40 桁の乱数の 16 進は約 5% がそれに当たる
+// gitleaks の generic-api-key は entropy 3.5 未満を見逃し、40 桁の乱数の 16 進は約 5% がそれに当たる。
+// 同じ規則は stopwords を含む値も見逃す。16 進の値に現れ得る語だけを避ける
+const STOPWORDS = /dead|feed|0{6}|a{6}/;
 function fakeSecretLine() {
   let value;
   do value = crypto.randomBytes(20).toString('hex');
-  while (entropy(value) < 3.7);
+  while (entropy(value) < 3.7 || STOPWORDS.test(value));
   return `api_key = "${value}"\n`;
 }
 
