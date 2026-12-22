@@ -98,8 +98,8 @@ function blockReason(input, m) {
 function firstPromptLine(transcriptPath) {
   try {
     const lines = fs.readFileSync(transcriptPath, 'utf8').split('\n');
-    const prompt = lines.values().map((l) => JSON.parse(l)).find((e) => e.type === 'user');
-    const c = prompt.message?.content;
+    const prompt = lines.find((l) => JSON.parse(l).type === 'user');
+    const c = JSON.parse(prompt).message?.content;
     const text = Array.isArray(c) ? c.map((b) => b.text ?? '').join('\n') : String(c ?? '');
     return text.split('\n', 1)[0].trimEnd();
   } catch {
