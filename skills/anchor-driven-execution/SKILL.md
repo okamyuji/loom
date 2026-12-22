@@ -44,7 +44,7 @@ Put the direct answer in the first one or two sentences（「ある/ない」「
 
 - what you ran and what came back, for each claim the answer rests on
 - what changed, with the reason for each forced side edit, and the problems you noticed and fixed on the way
-- each failure with its actual output, and each skipped check with why skipping it was sound
+- each failure with its actual output, and each skipped check, written as `Skipped:`, with why skipping it was sound
 
 Do not repeat the anchor. Check anything unconfirmed before you report. Write a `## 残作業` heading only in an interim report that still has open items, and end that report with the `待ち` line; `deferred-work-gate.js` reads both. A finished report has nothing left over (user directive, 2026-11-22): a problem you noticed was fixed, or asked about, during the task.
 
