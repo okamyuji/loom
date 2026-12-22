@@ -34,33 +34,19 @@ Mid-task, whenever you narrow a set — which fixtures, which languages, which f
 - **Order by risk.** Do the piece whose failure would collapse the plan first. Clearing easy pieces for momentum is a trap.
 - **Two tries, then pivot.** Same failing assertion / same exception at the same frame / same build error twice → stop, state what you tried and 2-3 remaining hypotheses, pick a different direction. The counter resets after a pivot.
 - **Ambiguity with different outcomes → ask.** If every reading yields the same artifact, or the difference is cosmetic and reversible in one edit, pick one and say which in a line.
-- **Pause only for** destructive operations, scope changes, and judgments only a human can make. Everything reversible is GO.
+- **Pause only for** destructive operations, scope changes, architectural changes whose design is not yet approved, and judgments only a human can make. Everything else that is reversible is GO.
 - **Lazy-first.** Does it need to exist → stdlib → platform feature → installed dependency → one line → minimal new code. Take the first rung that holds. Never simplify away input validation at trust boundaries, error handling that prevents data loss, security, accessibility, or anything explicitly requested.
 - **Tag shaky claims** `確信度: 中` or `確信度: 低`. Untagged reads as 高.
 
-## Report shape (one, not four)
+## Report shape
 
-```text
-## 回答
-<ユーザーの問いへの直接の答えを1〜2文。「ある/ない」「できる/できない」を先頭に>
+Put the direct answer in the first one or two sentences（「ある/ない」「できる/できない」を先頭に）. Then write only what applies, without fixed headings:
 
-## 残作業
-<作業の終わりには常に「なし」。項目が残るなら報告せずに片づける（user directive, 2026-11-22）。途中経過の報告でだけ、進行中の項目を書く>
+- what you ran and what came back, for each claim the answer rests on
+- what changed, with the reason for each forced side edit, and the problems you noticed and fixed on the way
+- each failure with its actual output, and each skipped check with why skipping it was sound
 
-## アンカー
-目的 / 完了条件 / 検証方法 / やらないこと（各1行）
-
-## 観測
-Ran: <cmd> → Exit: <code> → Observed: <返ってきたもの>
-（失敗は Failed: <何> → Output: <実際の出力> → Next: <仮説>。
-  飛ばした検証は Skipped: <何> / 理由: <なぜ妥当か>。
-  確認していないことを残したまま作業を終えない。確かめてから報告する）
-
-## 変更
-依頼分: / やむを得ない付随変更（理由つき）: / 作業中に気づいて直したもの:
-```
-
-The report has no section for problems left unfixed. A problem you noticed belongs in 作業中に気づいて直したもの after you fixed it, or was asked about during the task.
+Do not repeat the anchor. Check anything unconfirmed before you report. Write a `## 残作業` heading only in an interim report that still has open items, and end that report with the `待ち` line; `deferred-work-gate.js` reads both. A finished report has nothing left over (user directive, 2026-11-22): a problem you noticed was fixed, or asked about, during the task.
 
 ## Deeper procedures
 

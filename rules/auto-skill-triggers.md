@@ -14,7 +14,7 @@ Invoke these yourself when the request matches, in any language, before reading 
 | `loom:sgrep` | 名前の分からないコードを意図で探すとき — 「〜している箇所はどこ」「〜の処理を探して」 / where is X handled。関数名・文字列が分かっている検索は Grep のままにする。 |
 | `loom:redstep` | GitHub Actions の run・ジョブが失敗した原因を調べるとき — CI が落ちた / Actions が赤い / why did the run fail。`gh run view --log-failed` の全量より先に使う。他の CI は対象外。 |
 | `loom:skillification-eval` | 外部の tips・プロンプト手法・設定変更を「SKILL化すべきか」「常時適用すべきか」実測で判断するとき — SKILL化して判断 / 効果を実測 / A/B で測定。採用決定後のスキル執筆そのものは `superpowers:writing-skills`。 |
-| `superpowers:brainstorming` | 機能追加・新規作成・挙動変更の依頼で設計に入る前（作って / 作りたい / 追加して / build / implement）。spike・bounded・architecturalを分類し、承認を得るまで実装しない。 |
+| `superpowers:brainstorming` | 機能追加・新規作成・挙動変更の依頼で設計に入る前（作って / 作りたい / 追加して / build / implement）。spike・bounded・architecturalを分類する。承認を待つのは、architecturalな変更と解釈で結果が変わる依頼だけ。小さく戻せる変更は前提を1行で示して進める（スキル側の承認の条件より優先する）。 |
 | `superpowers:writing-plans` | 承認済みの設計から複数タスクの実装計画を書くとき（実装計画 / planを書いて）。 |
 | `superpowers:subagent-driven-development` | 実装計画（docs/superpowers/plans/*.md）を今セッションで実行するとき。サブエージェントは1体ずつ、fix loopの回数はreview.mdの上限に従う。 |
 | `superpowers:executing-plans` | 実装計画をサブエージェント無しで自分で実行するとき。 |
