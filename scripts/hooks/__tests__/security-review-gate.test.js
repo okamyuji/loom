@@ -96,6 +96,41 @@ test('allows git push after security-reviewer ran in the same session', () => {
   assert.equal(run('gate', push(repo), home).status, 0);
 });
 
+// transcript の行をそのまま並べて mark に渡し、その後の push の終了コードを返す
+function pushAfterLines(repo, home, lines) {
+  const file = path.join(tmp('secgate-tr-'), 'agent.jsonl');
+  fs.writeFileSync(file, `${lines.map((l) => (typeof l === 'string' ? l : JSON.stringify(l))).join('\n')}\n`);
+  run('mark', { ...reviewed(repo), agent_transcript_path: file }, home);
+  return run('gate', push(repo), home).status;
+}
+const userLine = (content) => ({ type: 'user', message: { role: 'user', content } });
+
+test('marks when attachment lines come before the prompt', () => {
+  const { repo, home } = setup();
+  commitFile(repo, 'src/app.js');
+  const attachment = { type: 'attachment', attachment: { type: 'hook_additional_context', content: ['x'] } };
+  assert.equal(pushAfterLines(repo, home, [attachment, attachment, userLine(`対象: ${repo}\n点検してください`)]), 0);
+});
+
+test('a later user line that names the repo does not mark', () => {
+  const { repo, home } = setup();
+  commitFile(repo, 'src/app.js');
+  assert.equal(pushAfterLines(repo, home, [userLine('点検してください'), userLine(`対象: ${repo}`)]), 2);
+});
+
+test('a line before the prompt that names the repo does not mark', () => {
+  const { repo, home } = setup();
+  commitFile(repo, 'src/app.js');
+  const attachment = { type: 'attachment', message: { content: `対象: ${repo}` } };
+  assert.equal(pushAfterLines(repo, home, [attachment, userLine('点検してください')]), 2);
+});
+
+test('a broken line before the prompt does not mark', () => {
+  const { repo, home } = setup();
+  commitFile(repo, 'src/app.js');
+  assert.equal(pushAfterLines(repo, home, ['{broken', userLine(`対象: ${repo}`)]), 2);
+});
+
 test('still blocks when the review ran in a different session', () => {
   const { repo, home } = setup();
   commitFile(repo, 'src/app.js');
