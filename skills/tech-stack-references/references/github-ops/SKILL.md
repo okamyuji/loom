@@ -127,11 +127,11 @@ gh api repos/{owner}/{repo}/dependabot/alerts --jq '.[].security_advisory.summar
 # Check secret scanning alerts
 gh api repos/{owner}/{repo}/secret-scanning/alerts --jq '.[].state'
 
-# Review and auto-merge safe dependency bumps
+# Review safe dependency bumps; merge each one only after the user approves it
 gh pr list --label "dependencies" --json number,title
 ```
 
-- Review and auto-merge safe dependency bumps
+- Review safe dependency bumps; merge each one only after the user approves it
 - Flag any critical/high severity alerts immediately
 - Check for new Dependabot alerts weekly at minimum
 
