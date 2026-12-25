@@ -95,10 +95,12 @@ test('最後の応答がまだtranscriptに書かれていなくても、英語�
   assert.equal(r.out && r.out.decision, 'block');
 });
 
-test('transcriptが読めなくても、最後の応答が英語なら止める', () => {
-  const r = runHook([], {
-    transcript_path: path.join(os.tmpdir(), 'no-such-transcript.jsonl'),
-    last_assistant_message: 'All three packages pass with full coverage. Next is the API Gateway handler, test first.',
-  });
-  assert.equal(r.out && r.out.decision, 'block');
+test('transcriptが読めなくても、パスが渡されなくても、最後の応答が英語なら止める', () => {
+  for (const transcript_path of [path.join(os.tmpdir(), 'no-such-transcript.jsonl'), undefined]) {
+    const r = runHook([], {
+      transcript_path,
+      last_assistant_message: 'All three packages pass with full coverage. Next is the API Gateway handler, test first.',
+    });
+    assert.equal(r.out && r.out.decision, 'block', String(transcript_path));
+  }
 });
