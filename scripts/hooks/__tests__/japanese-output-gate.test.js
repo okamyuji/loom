@@ -18,6 +18,7 @@ function runHook(entries, extra = {}) {
   const file = path.join(dir, 't.jsonl');
   fs.writeFileSync(file, entries.map((e) => JSON.stringify(e)).join('\n'));
   const r = spawnSync(process.execPath, [SCRIPT], { input: JSON.stringify({ transcript_path: file, ...extra }), encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
   return { status: r.status, out: r.stdout ? JSON.parse(r.stdout) : null };
 }
 
@@ -85,4 +86,21 @@ test('先頭80字はコードポイントで数え、絵文字を途中で割ら
   const quoted = r.out.reason.match(/該当箇所「([^」]*)」/)[1];
   assert.equal(quoted, Array.from(text).slice(0, 80).join(''));
   assert.ok(quoted.endsWith('😀'));
+});
+
+test('最後の応答がまだtranscriptに書かれていなくても、英語なら止める', () => {
+  const r = runHook([user('進めて'), say(JA_LONG)], {
+    last_assistant_message: 'All three packages pass with full coverage. Next is the API Gateway handler, test first.',
+  });
+  assert.equal(r.out && r.out.decision, 'block');
+});
+
+test('transcriptが読めなくても、パスが渡されなくても、最後の応答が英語なら止める', () => {
+  for (const transcript_path of [path.join(os.tmpdir(), 'no-such-transcript.jsonl'), undefined]) {
+    const r = runHook([], {
+      transcript_path,
+      last_assistant_message: 'All three packages pass with full coverage. Next is the API Gateway handler, test first.',
+    });
+    assert.equal(r.out && r.out.decision, 'block', String(transcript_path));
+  }
 });

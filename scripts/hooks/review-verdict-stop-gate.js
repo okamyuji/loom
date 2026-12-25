@@ -44,7 +44,7 @@ function main() {
   let lines;
   try { lines = fs.readFileSync(input.transcript_path, 'utf8').trim().split('\n'); } catch { return; }
   if (REVIEW_REQUEST.test(lastUserPrompt(lines))) return;
-  if (!endsOnVerdict(prose(lastTurnText(lines)))) return;
+  if (!endsOnVerdict(prose(lastTurnText(lines, input.last_assistant_message)))) return;
   process.stdout.write(JSON.stringify({
     decision: 'block',
     reason: '返答がレビューの判定で終わっていますが、利用者はレビューを頼んでいません。' +
