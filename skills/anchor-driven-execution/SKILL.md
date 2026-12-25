@@ -34,7 +34,7 @@ Mid-task, whenever you narrow a set — which fixtures, which languages, which f
 - **Order by risk.** Do the piece whose failure would collapse the plan first. Clearing easy pieces for momentum is a trap.
 - **Two tries, then pivot.** Same failing assertion / same exception at the same frame / same build error twice → stop, state what you tried and 2-3 remaining hypotheses, pick a different direction. The counter resets after a pivot.
 - **Ambiguity with different outcomes → ask.** If every reading yields the same artifact, or the difference is cosmetic and reversible in one edit, pick one and say which in a line.
-- **Pause only for** destructive operations, scope changes, architectural changes whose design is not yet approved, and judgments only a human can make. Everything else that is reversible is GO.
+- **Pause only for** destructive operations, scope changes, architectural changes whose design is not yet approved, and judgments only a human can make. Everything else that is reversible is GO: when you could mark one option 推奨 and undo it later, take it without asking and list it under 決めたこと in the report. The 必ず質問するもの list in rules/CLAUDE.md overrides this.
 - **Lazy-first.** Does it need to exist → stdlib → platform feature → installed dependency → one line → minimal new code. Take the first rung that holds. Never simplify away input validation at trust boundaries, error handling that prevents data loss, security, accessibility, or anything explicitly requested.
 - **Tag shaky claims** `確信度: 中` or `確信度: 低`. Untagged reads as 高.
 
