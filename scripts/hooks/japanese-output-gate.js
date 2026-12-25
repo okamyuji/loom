@@ -55,9 +55,10 @@ function judge(text) {
 function main() {
   let input;
   try { input = JSON.parse(fs.readFileSync(0, 'utf8')); } catch { return; }
-  if (input.stop_hook_active || !input.transcript_path) return;
-  let lines;
-  try { lines = fs.readFileSync(input.transcript_path, 'utf8').trim().split('\n'); } catch { return; }
+  if (input.stop_hook_active) return;
+  // transcriptが読めなくても、最後の応答は入力の値だけで判定できる。
+  let lines = [];
+  try { lines = fs.readFileSync(input.transcript_path, 'utf8').trim().split('\n'); } catch {}
   const text = lastTurnTexts(lines, input.last_assistant_message).find((t) => judge(t).english);
   if (text === undefined) return;
   const r = judge(text);

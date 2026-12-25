@@ -23,6 +23,7 @@ function transcript(turns) {
 
 function runHook(input) {
   const r = spawnSync(process.execPath, [SCRIPT], { input: JSON.stringify(input), encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
   return { status: r.status, out: r.stdout ? JSON.parse(r.stdout) : null };
 }
 
