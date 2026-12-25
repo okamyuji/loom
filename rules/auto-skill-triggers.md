@@ -22,3 +22,4 @@ Invoke these yourself when the request matches, in any language, before reading 
 | `superpowers:requesting-code-review` | タスク完了後・マージ前にレビューを依頼するとき（レビューして / code review）。`loom:review-protocol` も読む。 |
 | `superpowers:receiving-code-review` | レビュー指摘（人・CodeRabbit・Codex）を受け取って対応を始める前。`loom:review-protocol` も読む。 |
 | `superpowers:finishing-a-development-branch` | 実装完了・テスト緑でブランチの統合方法（merge / PR / 保留）を決めるとき。 |
+| `verify` | アプリの動きを変えた変更のPRを出す前。リポジトリに`.claude/skills/verify`があるときだけ。文書やテストだけの変更は対象外。 |
