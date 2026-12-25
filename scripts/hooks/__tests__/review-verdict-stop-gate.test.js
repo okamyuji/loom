@@ -76,3 +76,14 @@ test('stop_hook_active のときと transcript が無いときは何もしない
   assert.equal(runHook({ transcript_path: t, stop_hook_active: true }).out, null);
   assert.equal(runHook({}).out, null);
 });
+
+test('最後の応答がまだtranscriptに書かれていなくても、判定で終わっていれば止める', () => {
+  const t = transcript([['続けて', '差分を確かめます。']]);
+  const r = runHook({ transcript_path: t, last_assistant_message: 'What this change does: X.\n\nVerdict: Ship.' });
+  assert.equal(r.out && r.out.decision, 'block');
+});
+
+test('transcriptが判定で終わっていても、書き込み前の最後の応答が作業の報告なら通す', () => {
+  const t = transcript([['続けて', 'Looks good. Ship.']]);
+  assert.equal(runHook({ transcript_path: t, last_assistant_message: 'PR #5 を作りました。' }).out, null);
+});

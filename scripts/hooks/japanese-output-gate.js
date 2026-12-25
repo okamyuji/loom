@@ -15,8 +15,10 @@ function isUserPrompt(entry) {
   return Array.isArray(c) && c.some((b) => b.type === 'text');
 }
 
-function lastTurnTexts(lines) {
-  const texts = [];
+// 最後の応答はtranscriptへの書き込みより先にフックへ渡ることがあるので、入力の値も末尾に足す。
+// 書き込み済みなら同じ文が2つ並ぶが、判定の結果は変わらない。
+function lastTurnTexts(lines, lastMessage) {
+  const texts = typeof lastMessage === 'string' ? [lastMessage] : [];
   for (let i = lines.length - 1; i >= 0; i--) {
     let entry;
     try { entry = JSON.parse(lines[i]); } catch { continue; }
@@ -29,8 +31,8 @@ function lastTurnTexts(lines) {
   return texts;
 }
 
-function lastTurnText(lines) {
-  return lastTurnTexts(lines).join('\n');
+function lastTurnText(lines, lastMessage) {
+  return lastTurnTexts(lines, lastMessage).join('\n');
 }
 
 // コード、URL、識別子は英語で当然なので、判定から外す。
@@ -56,7 +58,7 @@ function main() {
   if (input.stop_hook_active || !input.transcript_path) return;
   let lines;
   try { lines = fs.readFileSync(input.transcript_path, 'utf8').trim().split('\n'); } catch { return; }
-  const text = lastTurnTexts(lines).find((t) => judge(t).english);
+  const text = lastTurnTexts(lines, input.last_assistant_message).find((t) => judge(t).english);
   if (text === undefined) return;
   const r = judge(text);
   process.stdout.write(JSON.stringify({

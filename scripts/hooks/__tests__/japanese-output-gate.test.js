@@ -86,3 +86,10 @@ test('先頭80字はコードポイントで数え、絵文字を途中で割ら
   assert.equal(quoted, Array.from(text).slice(0, 80).join(''));
   assert.ok(quoted.endsWith('😀'));
 });
+
+test('最後の応答がまだtranscriptに書かれていなくても、英語なら止める', () => {
+  const r = runHook([user('進めて'), say(JA_LONG)], {
+    last_assistant_message: 'All three packages pass with full coverage. Next is the API Gateway handler, test first.',
+  });
+  assert.equal(r.out && r.out.decision, 'block');
+});
