@@ -275,7 +275,8 @@ test('gate removes its temporary HEAD copy', { skip }, () => {
   try {
     assert.equal(g.gate(input(p), {}).code, 2);
   } finally {
-    process.env.TMPDIR = saved;
+    if (saved === undefined) delete process.env.TMPDIR;
+    else process.env.TMPDIR = saved;
   }
   assert.deepEqual(fs.readdirSync(scratch), []);
 });
